@@ -59,7 +59,9 @@ jobs:
           fi
 
       - name: Compiler firmware ESP32-S3 N8R2
+        shell: bash
         run: |
+          source /opt/esp/idf/export.sh
           cd firmware
           VERSION="${GITHUB_REF_NAME#v}"
           if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then VERSION="1.0.0"; fi
@@ -69,8 +71,9 @@ jobs:
           cp build/secure_ota_fleet.bin "releases/firmware_v${VERSION}.bin"
 
       - name: Signer (Secure Boot v2 + Manifest RSA-3072) & Vérifier
+        shell: bash
         run: |
-          pip install cryptography
+          source /opt/esp/idf/export.sh
           espsecure.py sign_data --version 2 \
             --keyfile keys/secure_boot_signing_key.pem \
             --output "firmware/releases/firmware_v${FW_VERSION}_sbv2.bin" \
