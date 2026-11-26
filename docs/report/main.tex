@@ -1,0 +1,234 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[french]{babel}
+\usepackage[margin=2.2cm]{geometry}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{xcolor}
+\usepackage{hyperref}
+\usepackage{fancyhdr}
+\usepackage{tcolorbox}
+\usepackage{listings}
+\usepackage{enumitem}
+\usepackage{float}
+\emergencystretch=1.8em
+
+\definecolor{navy}{HTML}{0F172A}
+\definecolor{teal}{HTML}{0EA5E9}
+\definecolor{emerald}{HTML}{10B981}
+\definecolor{slatebg}{HTML}{F8FAFC}
+\definecolor{codebg}{HTML}{F1F5F9}
+
+\hypersetup{
+    colorlinks=true,
+    linkcolor=navy,
+    urlcolor=teal,
+    pdftitle={Projet 11 - Mise à jour à distance sécurisée (OTA) et gestion d'une flotte d'objets},
+    pdfauthor={Anas Kammoun, Omar Safi, Mohamed Yassine Maalej}
+}
+
+\pagestyle{fancy}
+\fancyhf{}
+\lhead{\small ISIMS — Module IoT | Projet 11 : Secure OTA \& IoT Fleet Management}
+\rhead{\small ESP32-S3 N8R2}
+\cfoot{\thepage}
+
+\lstset{
+    basicstyle=\ttfamily\footnotesize,
+    backgroundcolor=\color{codebg},
+    frame=single,
+    rulecolor=\color{gray!40},
+    breaklines=true
+}
+
+\input{generated_metrics.tex}
+
+\begin{document}
+
+% --- PAGE DE GARDE ---
+\begin{titlepage}
+    \centering
+    \vspace*{0.8cm}
+    {\Large\bfseries\color{navy} Institut Supérieur d'Informatique et de Multimédia de Sfax (ISIMS)\par}
+    \vspace{0.3cm}
+    {\large Module : Internet des Objets (IoT)\par}
+    \vspace{1.8cm}
+
+    \begin{tcolorbox}[colback=navy,colframe=teal,arc=4mm,boxrule=1.5pt,left=8mm,right=8mm,top=8mm,bottom=8mm]
+        \centering
+        {\color{teal}\large\bfseries PROJET 11 — IoT DevOps\par}
+        \vspace{0.4cm}
+        {\color{white}\LARGE\bfseries Mise à jour à distance sécurisée (OTA)\\et gestion d'une flotte d'objets\par}
+        \vspace{0.3cm}
+        {\color{gray!30}\normalsize Secure Boot v2 $\cdot$ Signature RSA-3072 $\cdot$ Rollback A/B $\cdot$ CI/CD $\cdot$ Déploiement Canary\par}
+    \end{tcolorbox}
+
+    \vspace{1.8cm}
+    \begin{tabular}{rl}
+        \textbf{Réalisé par :} & Anas Kammoun \\
+                               & Omar Safi \\
+                               & Mohamed Yassine Maalej \\[0.4cm]
+        \textbf{Encadré par :} & Prof. Lamia Fourati Chaari \\[0.4cm]
+        \textbf{Cible matérielle :} & Flotte de 3× ESP32-S3-DevKitC-1 N8R2 (Wi-Fi / BLE 5.0) \\[0.4cm]
+        \textbf{Date de dépôt :} & [Date de dépôt] \\
+    \end{tabular}
+
+    \vfill
+    {\small\color{gray} Année Universitaire 2025--2026}
+\end{titlepage}
+
+\tableofcontents
+\newpage
+
+\section{Introduction et enjeux de l'IoT DevOps}
+
+Le déploiement industriel d'objets connectés à grande échelle (plusieurs milliers de nœuds répartis géographiquement) rend toute intervention physique impossible ou économiquement prohibitive. Toutefois, la mise à jour à distance (\textit{Over-The-Air}, OTA) constitue l'une des surfaces d'attaque les plus critiques d'un système IoT :
+\begin{itemize}[noitemsep]
+    \item \textbf{Risque d'intrusion :} l'injection d'un firmware non authentifié permet à un attaquant de prendre le contrôle de toute la flotte.
+    \item \textbf{Risque de briquage (\textit{bricking}) :} une coupure d'alimentation ou réseau en cours d'écriture flash, ou un bogue bloquant la connectivité réseau dans la nouvelle version, rend l'objet définitivement inopérant.
+    \item \textbf{Risque de propagation massive :} pousser simultanément un firmware instable sur 100 \% du parc provoque une panne généralisée.
+\end{itemize}
+
+Ce projet met en œuvre une chaîne complète de type \textbf{IoT DevOps} pour une flotte de 3 microcontrôleurs \textbf{ESP32-S3 N8R2} : compilation automatisée et signature cryptographique via GitHub Actions, distribution chiffrée (HTTPS + MQTT TLS), déploiement progressif \textbf{Canary (10 \% puis 100 \%)}, auto-validation au démarrage avec \textbf{rollback matériel automatique} et suite de tests d'attaque.
+
+\section{Étude technique : OTA et sécurité matérielle de l'ESP32-S3 N8R2}
+
+\subsection{Architecture mémoire Flash 8 Mo et partitions A/B}
+L'ESP32-S3 N8R2 dispose de 8 Mo de mémoire Flash QIO et de 2 Mo de PSRAM Quad. Pour garantir qu'une mise à jour interrompue n'altère jamais l'image active, la table de partitions (\texttt{partitions.csv}) est décalée à l'adresse \texttt{0x10000} (laissant la place au bootloader étendu de Secure Boot v2 et Flash Encryption) et définit deux partitions applicatives symétriques de 2 Mo chacune : \texttt{ota\_0} (\texttt{0x20000}) et \texttt{ota\_1} (\texttt{0x220000}), pilotées par la partition \texttt{otadata} (\texttt{0x17000}).
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.96\textwidth]{figures/fig_flash_layout.png}
+    \caption{Cartographie Flash 8 Mo de l'ESP32-S3 N8R2 et machine à états du rollback A/B.}
+\end{figure}
+
+\subsection{Secure Boot v2, Flash Encryption et eFuses}
+\begin{itemize}[noitemsep]
+    \item \textbf{Secure Boot v2 (RSA-3072) :} le bootloader ROM vérifie la signature RSA-3072 du bootloader logiciel, lequel vérifie à son tour la signature de l'image applicative dans \texttt{ota\_0}/\texttt{ota\_1} à l'aide du condensat de clé publique stocké dans les eFuses (\texttt{BLOCK\_KEY0}).
+    \item \textbf{Flash Encryption (AES-XTS) :} chiffre de manière transparente les partitions de code, \texttt{otadata} et \texttt{nvs\_keys} pour empêcher l'extraction de secrets ou l'analyse statique via lecture SPI directe.
+    \item \textbf{Gestion sûre des eFuses (Mode Développement vs Release) :} nous fournissons \path{sdkconfig.defaults.secure_dev} pour la soutenance (activation réelle du chiffrement et de la vérification de signature tout en conservant le port UART de débogage) et \path{sdkconfig.defaults.secure_prod} en référence industrielle (verrouillage irréversible JTAG/UART et anti-rollback matériel eFuse).
+\end{itemize}
+
+\subsection{Rollback automatique (\texttt{PENDING\_VERIFY})}
+Avec \path{CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y}, toute nouvelle partition démarrée après OTA entre dans l'état transitoire \texttt{PENDING\_VERIFY}. Si le firmware échoue à établir la connexion Wi-Fi/MQTT TLS dans le délai imparti, détecte un seuil mémoire critique ou déclenche une anomalie (ou si l'opérateur maintient le bouton \texttt{BOOT GPIO0}), il appelle \path{esp_ota_mark_app_invalid_rollback_and_reboot()}. En cas de crash matériel ou coupure avant validation, le bootloader détecte au redémarrage suivant que l'image n'a pas été marquée \texttt{VALID} et bascule automatiquement sur la partition précédente.
+
+\section{Architecture du système et choix de conception justifiés}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.96\textwidth]{figures/fig_architecture.png}
+    \caption{Architecture de bout en bout : CI/CD GitHub Actions, Serveur de flotte et Flotte ESP32-S3.}
+\end{figure}
+
+\subsection{Choix technologiques et justifications}
+\begin{table}[H]
+    \centering
+    \small
+    \begin{tabularx}{\textwidth}{l l X}
+        \toprule
+        \textbf{Composant} & \textbf{Choix retenu} & \textbf{Justification technique} \\
+        \midrule
+        SDK Embarqué & ESP-IDF v5.3.2 (C) & Contrôle natif Secure Boot v2, Flash Encryption, mbedTLS 3.x, RMT WS2812 et API \texttt{esp\_ota\_ops}. \\
+        Signature OTA & Double couche RSA-3072 + SHA-256 & Vérification applicative avant bascule de partition (rejet immédiat sans reboot inutile) + vérification matérielle Secure Boot v2 au boot. \\
+        Transport & MQTT TLS (:8883) + HTTPS (:8443) & MQTT léger et asynchrone pour la télémétrie/commandes; HTTPS streamé pour transférer les binaires de $\sim$1 Mo avec vérification CA. \\
+        Serveur de flotte & FastAPI + SQLite WAL + Mosquitto & Déploiement conteneurisé léger via Docker Compose sur PC portable (idéal pour la démo sur hotspot Wi-Fi sans dépendance cloud). \\
+        \bottomrule
+    \end{tabularx}
+    \caption{Synthèse des choix d'architecture et justifications.}
+\end{table}
+
+\subsection{Matériel retenu (BOM 3+1 cartes)}
+La flotte est composée de \textbf{3 cartes ESP32-S3-DevKitC-1 N8R2} (1 nœud Canary + 2 nœuds Production), complétées d'une \textbf{4\textsuperscript{e} carte de sécurité} destinée à valider la programmation des eFuses, de câbles USB-C DATA et d'un hub USB alimenté. Les périphériques intégrés (LED RGB \texttt{GPIO48}, bouton \texttt{BOOT GPIO0} et capteur thermique interne du SoC) permettent une démonstration complète sans câblage fragile.
+
+\section{Étapes de réalisation}
+
+\begin{enumerate}[noitemsep]
+    \item \textbf{PKI et outillage cryptographique (\texttt{scripts/}) :} génération d'une autorité de certification Root CA interne (\texttt{ca.crt}), d'un certificat serveur TLS multi-SAN (compatible \texttt{127.0.0.1} et IP hotspot \texttt{192.168.43.1} / \texttt{10.42.0.1}) et d'une paire de clés RSA-3072 (\texttt{sign\_firmware.py}).
+    \item \textbf{Firmware ESP32-S3 N8R2 (\texttt{firmware/}) :} développement modulaire (\texttt{ota\_manager.c}, \texttt{mqtt\_fleet.c}, \texttt{hardware\_ui.c}, \texttt{main.c}). Trois images réelles ont été compilées via l'image Docker officielle \texttt{espressif/idf:v5.3.2} : \texttt{v1.0.0} (\fwSizeBase), \texttt{v1.1.0} (\fwSizeUp) et \texttt{v1.2.0-faulty} (\fwSizeFaulty, incluant une panne simulée en phase \texttt{PENDING\_VERIFY}).
+    \item \textbf{Serveur de flotte et Dashboard (\texttt{fleet-server/}) :} implémentation du pont MQTT TLS, de la base SQLite WAL, de l'API REST authentifiée par clé API (\texttt{X-API-Key}) et du moteur de déploiement Canary avec arrêt automatique (\texttt{halted\_rollback}).
+    \item \textbf{Pipeline CI/CD (\texttt{.github/workflows/firmware-ci-cd.yml}) :} exécution automatique de \texttt{pytest}, compilation ESP-IDF v5.3.2, double signature (\texttt{espsecure.py} + \texttt{sign\_firmware.py}) et publication GitHub Release.
+    \item \textbf{Simulateur séparé (\texttt{simulation/}) :} implémentation d'une flotte virtuelle indépendante (\texttt{VirtualESP32S3}) gérant des fichiers de partitions A/B sur disque et communiquant uniquement par MQTT TLS et HTTPS.
+\end{enumerate}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.96\textwidth]{figures/fig_canary_flow.png}
+    \caption{Mécanisme de déploiement progressif Canary (10 \%) et protection de la vague Production (90 \%).}
+\end{figure}
+
+\section{Tests de robustesse, tests d'attaque et résultats obtenus}
+
+L'ensemble du système a été validé par 8 tests unitaires/API (\texttt{pytest} : 8/8 réussis), la compilation réelle des 3 firmwares ESP32-S3 N8R2 sous Docker, et l'exécution de 6 scénarios bout en bout contre le serveur Docker et les 3 nœuds virtuels séparés.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.95\textwidth]{figures/fig_test_results.png}
+    \caption{Temps d'exécution et statuts mesurés des 6 scénarios de validation et d'attaque.}
+\end{figure}
+
+\begin{table}[H]
+    \centering
+    \footnotesize
+    \begin{tabularx}{\textwidth}{c l c c X}
+        \toprule
+        \textbf{\#} & \textbf{Scénario testé} & \textbf{Durée} & \textbf{Statut} & \textbf{Preuve observée} \\
+        \midrule
+        \input{generated_results_rows.tex}
+    \end{tabularx}
+    \caption{Résultats détaillés de la campagne de tests automatisés (\texttt{attack\_results.json}).}
+\end{table}
+
+\section{Rapport sur les menaces couvertes}
+
+L'analyse suivante synthétise les menaces modélisées selon l'approche STRIDE et vérifie la couverture effective obtenue :
+
+\begin{table}[H]
+    \centering
+    \scriptsize
+    \begin{tabularx}{\textwidth}{p{2.3cm} p{2.7cm} p{3.8cm} p{2.4cm} p{3.0cm}}
+        \toprule
+        \textbf{Menace} & \textbf{Vecteur d'attaque} & \textbf{Contre-mesure implémentée} & \textbf{Validation} & \textbf{Limite résiduelle} \\
+        \midrule
+        Injection firmware non signé & Compromission serveur/MQTT envoyant un binaire sans signature & Rejet immédiat côté ESP32 avant téléchargement (\texttt{SECURITY\_REJECT\_UNSIGNED}) & Scénario 2 : PASS & Aucune si Secure Boot v2 actif \\
+        Altération binaire (MITM / stockage) & Modification d'un octet dans l'image \texttt{.bin} & Contrôle SHA-256 + vérification RSA-3072 (\texttt{mbedtls\_pk\_verify}) + Secure Boot v2 & Scénario 3 : PASS & Clé privée CI à protéger par HSM/Secrets \\
+        Écoute ou usurpation réseau & Sniffing Wi-Fi ou faux serveur OTA & Chiffrement TLS (MQTT 8883 + HTTPS 8443) avec vérification CA embarquée & Config + tests live : PASS & Pas de mTLS par certificat client individuel \\
+        Coupure alimentation / réseau mid-OTA & Débranchement ou perte Wi-Fi à 45 \% de transfert & Écriture exclusive sur partition inactive + contrôle taille exacte avant bascule & Scénario 4 : PASS & Nécessite 2× la taille d'une app en Flash \\
+        Firmware buggé (briquage silencieux) & Image signée valide qui plante ou perd le réseau & Phase \texttt{PENDING\_VERIFY} + rollback auto + arrêt Canary (\texttt{halted\_rollback}) & Scénario 5 : PASS & Bogue apparaissant après validation nécessite nouvelle OTA \\
+        Rétrogradation (\textit{Downgrade}) & Réinjection d'une ancienne version vulnérable signée & Contrôle SemVer strict côté firmware + option anti-rollback eFuse en prod & Scénario 6 : PASS & Version SemVer doit être incrémentée \\
+        \bottomrule
+    \end{tabularx}
+    \caption{Matrice de couverture des menaces du système OTA.}
+\end{table}
+
+\section{Sécurité et vie privée}
+
+\begin{itemize}[noitemsep]
+    \item \textbf{Protection des clés cryptographiques :} la clé privée RSA-3072 (\path{keys/secure_boot_signing_key.pem}) est strictement exclue du dépôt Git (\texttt{.gitignore}) et stockée dans les \textit{GitHub Secrets} chiffrés pour le pipeline CI/CD. Seule la clé publique (\texttt{fw\_sign\_pub.pem}) est embarquée sur les ESP32-S3 et le serveur de flotte.
+    \item \textbf{Minimisation des données (Privacy by Design) :} la télémétrie MQTT collectée se limite aux métriques techniques indispensables au diagnostic de santé (identifiant matériel pseudonyme issu de l'adresse MAC, version, partition, température SoC, RSSI Wi-Fi, mémoire libre, compteurs de boot/rollback). Aucune donnée personnelle ni identifiant utilisateur n'est collecté ou transmis.
+    \item \textbf{Chiffrement des données au repos et en transit :} tous les échanges (télémétrie, commandes OTA, téléchargement binaire, dashboard) transitent sous TLS. Sur les cartes configurées avec Flash Encryption, les clés NVS et identifiants Wi-Fi/MQTT stockés en Flash sont chiffrés matériellement en AES-XTS, empêchant le clonage ou l'extraction physique des identifiants réseau.
+    \item \textbf{Contrôle d'accès administratif :} les opérations mutatives du serveur de flotte (publication de firmware, lancement ou promotion de déploiement Canary) exigent l'en-tête \texttt{X-API-Key}.
+\end{itemize}
+
+\section{Conclusion et perspectives}
+
+Ce projet démontre la faisabilité et la robustesse d'une chaîne \textbf{IoT DevOps} complète appliquée à une flotte de 3 ESP32-S3 N8R2. Grâce à la combinaison des partitions A/B, du contrôle RSA-3072 + SHA-256, du Secure Boot v2, du rollback automatique et du déploiement Canary avec arrêt automatique, aucune des attaques ou pannes simulées n'a pu compromettre ou briquer les objets de la flotte.
+
+\subsection*{Pour aller plus loin (Perspectives)}
+\begin{itemize}[noitemsep]
+    \item \textbf{Mises à jour différentielles (Delta OTA) :} plutôt que de transmettre l'intégralité du binaire ($\sim$\fwSizeUp), générer dans GitHub Actions un patch différentiel (\texttt{bsdiff} / composant officiel \texttt{esp\_delta\_ota}) entre la version $N$ et $N+1$, réduisant la bande passante de 60 à 85 \% sur réseaux contraints (NB-IoT / LTE-M).
+    \item \textbf{Authentification mutuelle mTLS :} attribuer un certificat X.509 unique à chaque ESP32-S3 dans la partition \texttt{nvs} chiffrée afin de révoquer individuellement un objet compromis.
+\end{itemize}
+
+\section*{Références}
+\begin{enumerate}[noitemsep]
+    \item Espressif Systems, \textit{ESP-IDF Programming Guide — Over The Air Updates (OTA)}, v5.3.
+    \item Espressif Systems, \textit{ESP32-S3 Technical Reference Manual — Secure Boot v2 \& Flash Encryption}.
+    \item Eclipse Foundation, \textit{Eclipse Mosquitto TLS Configuration \& MQTT v3.1.1/5.0}.
+    \item NIST FIPS 180-4 / PKCS \#1 v2.2, \textit{SHA-256 and RSA Signature Specifications}.
+\end{enumerate}
+
+\end{document}

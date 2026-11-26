@@ -1,0 +1,12 @@
+1 & Déploiement Canary 10\% puis Promotion 100\% (v1.0.0 $\rightarrow$ v1.1.0) & 1.43 s & \textbf{PASS} & 3/3 ESP32-S3 passés sur ota\_1 v1.1.0 \\
+\hline
+2 & Injection de firmware non signé & 0.43 s & \textbf{PASS} & Firmware non signé rejeté avant téléchargement \\
+\hline
+3 & Altération binaire (1 octet modifié, signature RSA-3072 invalide) & 0.43 s & \textbf{PASS} & Signature RSA-3072 invalide (binaire non authentique) \\
+\hline
+4 & Coupure à 45\% du téléchargement OTA (aucun briquage) & 0.43 s & \textbf{PASS} & Coupure flux HTTPS (RemoteProtocolError), partition active intacte \\
+\hline
+5 & Firmware signé défaillant v1.2.0 $\rightarrow$ Rollback auto \& Arrêt Canary & 0.52 s & \textbf{PASS} & Rollback \#1 sur esp32s3-01; état=halted\_\allowbreak rollback; flotte prod intacte \\
+\hline
+6 & Tentative de rétrogradation (Anti-Rollback SemVer v1.1.0 $\rightarrow$ v1.0.0) & 0.43 s & \textbf{PASS} & Tentative de rétrogradation (anti-rollback SemVer) \\
+\hline

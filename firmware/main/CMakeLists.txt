@@ -1,0 +1,23 @@
+idf_component_register(
+    SRCS
+        "main.c"
+        "ota_manager.c"
+        "mqtt_fleet.c"
+        "hardware_ui.c"
+    INCLUDE_DIRS "."
+    EMBED_TXTFILES
+        "../certs/ca_cert.pem"
+        "../certs/fw_sign_pub.pem"
+    REQUIRES
+        app_update
+        esp_http_client
+        esp_wifi
+        nvs_flash
+        mqtt
+        json
+        mbedtls
+        driver
+        esp_netif
+        esp_event
+        esp_timer
+)

@@ -1,0 +1,50 @@
+menu "Secure OTA Fleet Configuration"
+
+    config FLEET_WIFI_SSID
+        string "Wi-Fi SSID (Hotspot de démo)"
+        default "ISIMS_OTA_DEMO"
+
+    config FLEET_WIFI_PASSWORD
+        string "Wi-Fi Password"
+        default "ota2026demo"
+
+    config FLEET_DEVICE_ID
+        string "Device ID (laisser vide pour auto-génération MAC)"
+        default ""
+
+    config FLEET_IS_CANARY
+        bool "Marquer cet appareil comme noeud Canary (vague 10%)"
+        default n
+
+    config FLEET_MQTT_URI
+        string "Broker MQTT TLS URI"
+        default "mqtts://192.168.43.1:8883"
+
+    config FLEET_MQTT_USERNAME
+        string "MQTT Username"
+        default "esp32_fleet"
+
+    config FLEET_MQTT_PASSWORD
+        string "MQTT Password"
+        default "iot_ota_device_2026"
+
+    config FLEET_TELEMETRY_INTERVAL_S
+        int "Intervalle de télémétrie (secondes)"
+        range 3 300
+        default 10
+
+    config FLEET_RGB_LED_GPIO
+        int "GPIO LED RGB WS2812 intégrée (DevKitC-1 = 48 ou 38)"
+        range 0 48
+        default 48
+
+    config FLEET_BOOT_BTN_GPIO
+        int "GPIO Bouton BOOT pour test de panne live"
+        range 0 48
+        default 0
+
+    config FLEET_DEMO_SIMULATE_FAULT
+        bool "Simuler une panne critique au démarrage (test rollback automatique)"
+        default n
+
+endmenu

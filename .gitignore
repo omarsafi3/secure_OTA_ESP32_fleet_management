@@ -1,0 +1,39 @@
+# Python & virtual environment
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Secrets & PKI private keys (NEVER commit!)
+keys/*.pem
+!keys/.gitkeep
+certs/*.key
+certs/server.crt
+certs/ca.srl
+.env
+fleet-server/mosquitto/passwd
+
+# Runtime data & simulation state
+fleet-server/data/
+*.db
+*.db-wal
+*.db-shm
+simulation/state/
+
+# ESP-IDF build outputs & release binaries
+firmware/build/
+firmware/releases/
+firmware/sdkconfig
+firmware/sdkconfig.old
+
+# LaTeX build artifacts
+docs/report/*.aux
+docs/report/*.log
+docs/report/*.out
+docs/report/*.toc
+docs/report/*.lof
+docs/report/*.lot
+docs/report/*.fls
+docs/report/*.fdb_latexmk
+docs/report/*.synctex.gz
+docs/report/main.pdf

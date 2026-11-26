@@ -1,0 +1,42 @@
+services:
+  mosquitto:
+    image: eclipse-mosquitto:2
+    container_name: ota-mosquitto
+    restart: unless-stopped
+    ports:
+      - "${MQTT_TLS_PORT:-8883}:8883"
+    volumes:
+      - ./mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+      - ./mosquitto/passwd:/mosquitto/config/passwd:ro
+      - ../certs:/mosquitto/certs:ro
+      - mosquitto_data:/mosquitto/data
+
+  fleet-server:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: ota-fleet-server
+    restart: unless-stopped
+    depends_on:
+      - mosquitto
+    ports:
+      - "${FLEET_HTTPS_PORT:-8443}:8443"
+    environment:
+      - FLEET_HOST=${FLEET_HOST:-127.0.0.1}
+      - FLEET_HTTPS_PORT=${FLEET_HTTPS_PORT:-8443}
+      - MQTT_HOST=mosquitto
+      - MQTT_TLS_PORT=8883
+      - MQTT_SERVER_USER=${MQTT_SERVER_USER:-fleet_server}
+      - MQTT_SERVER_PASS=${MQTT_SERVER_PASS:-iot_ota_server_2026}
+      - FLEET_API_KEY=${FLEET_API_KEY:-isims-ota-admin-key-2026}
+      - FLEET_DB_PATH=/app/data/fleet.db
+      - FLEET_RELEASES_DIR=/app/data/releases
+      - FLEET_CA_CERT=/app/tlscerts/ca.crt
+      - FLEET_PUB_KEY=/app/certs/fw_sign_pub.pem
+    volumes:
+      - ../certs:/app/tlscerts:ro
+      - ./certs:/app/certs:ro
+      - ./data:/app/data
+
+volumes:
+  mosquitto_data:

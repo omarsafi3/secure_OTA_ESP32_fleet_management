@@ -1,0 +1,47 @@
+{
+  "all_passed": true,
+  "scenarios": [
+    {
+      "scenario": "1_canary_rollout_v1_1_0",
+      "title": "Déploiement Canary 10% puis Promotion 100% (v1.0.0 -> v1.1.0)",
+      "passed": true,
+      "duration_s": 1.43,
+      "evidence": "3/3 ESP32-S3 passés sur ota_1 v1.1.0"
+    },
+    {
+      "scenario": "2_attack_unsigned_firmware",
+      "title": "Injection de firmware non signé",
+      "passed": true,
+      "duration_s": 0.43,
+      "evidence": "Firmware non signé rejeté avant téléchargement"
+    },
+    {
+      "scenario": "3_attack_tampered_binary",
+      "title": "Altération binaire (1 octet modifié, signature RSA-3072 invalide)",
+      "passed": true,
+      "duration_s": 0.43,
+      "evidence": "Signature RSA-3072 invalide (binaire non authentique)"
+    },
+    {
+      "scenario": "4_robustness_power_cut_mid_ota",
+      "title": "Coupure à 45% du téléchargement OTA (aucun briquage)",
+      "passed": true,
+      "duration_s": 0.43,
+      "evidence": "Coupure flux HTTPS (RemoteProtocolError), partition active intacte"
+    },
+    {
+      "scenario": "5_faulty_firmware_auto_rollback_canary_halt",
+      "title": "Firmware signé défaillant v1.2.0 -> Rollback auto & Arrêt Canary",
+      "passed": true,
+      "duration_s": 0.52,
+      "evidence": "Rollback #1 sur esp32s3-01; état=halted_rollback; flotte prod intacte"
+    },
+    {
+      "scenario": "6_attack_version_downgrade",
+      "title": "Tentative de rétrogradation (Anti-Rollback SemVer v1.1.0 -> v1.0.0)",
+      "passed": true,
+      "duration_s": 0.43,
+      "evidence": "Tentative de rétrogradation (anti-rollback SemVer)"
+    }
+  ]
+}

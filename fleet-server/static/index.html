@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ISIMS — Secure OTA Fleet Control</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div>
+      <h1>ISIMS — Secure OTA Fleet Control</h1>
+      <p class="subtitle">Flotte ESP32-S3 N8R2 • Secure Boot v2 (RSA-3072) • MQTT TLS &amp; HTTPS</p>
+    </div>
+    <div class="header-actions">
+      <span id="healthBadge" class="badge badge-muted">Connexion...</span>
+      <label class="api-key-box">
+        <span>Clé API</span>
+        <input id="apiKeyInput" type="password" placeholder="isims-ota-admin-key-2026" />
+      </label>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="kpis">
+      <div class="kpi-card">
+        <span class="kpi-label">Appareils en ligne</span>
+        <strong id="kpiOnline" class="kpi-value">0 / 0</strong>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">Version majoritaire</span>
+        <strong id="kpiVersion" class="kpi-value">—</strong>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">Déploiement Canary</span>
+        <strong id="kpiRollout" class="kpi-value">Inactif</strong>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">Alertes / Rejets bloqués</span>
+        <strong id="kpiBlocked" class="kpi-value kpi-alert">0</strong>
+      </div>
+    </section>
+
+    <div id="haltBanner" class="halt-banner hidden">
+      <strong>ARRÊT AUTOMATIQUE DU DÉPLOIEMENT :</strong>
+      <span id="haltReason">Un nœud Canary a déclenché un rollback ou rejet sécurité. La vague Production (90%) est protégée.</span>
+    </div>
+
+    <section class="grid-2">
+      <article class="panel">
+        <div class="panel-header">
+          <h2>Déploiement progressif (Canary → 100%)</h2>
+        </div>
+        <form id="rolloutForm" class="inline-form">
+          <select id="rolloutVersion" required>
+            <option value="">Choisir un firmware signé...</option>
+          </select>
+          <input id="canaryPct" type="number" min="1" max="100" value="10" title="Pourcentage Canary" />
+          <span class="unit">% Canary</span>
+          <button type="submit" class="btn btn-primary">Lancer Canary</button>
+        </form>
+        <div id="activeRolloutBox" class="rollout-box">
+          <p class="muted">Aucun déploiement enregistré.</p>
+        </div>
+      </article>
+
+      <article class="panel">
+        <div class="panel-header">
+          <h2>Publier un firmware signé (.bin + RSA-3072)</h2>
+        </div>
+        <form id="uploadForm" class="stack-form">
+          <div class="row">
+            <input id="fwVersion" type="text" placeholder="Version (ex: 1.1.0)" required />
+            <input id="fwNotes" type="text" placeholder="Notes de version" />
+          </div>
+          <input id="fwFile" type="file" accept=".bin" required />
+          <textarea id="fwSignature" rows="2" placeholder="Signature Base64 (RSA-3072 PKCS#1 v1.5 SHA-256)" required></textarea>
+          <button type="submit" class="btn btn-secondary">Vérifier &amp; Publier</button>
+        </form>
+        <div id="uploadMsg" class="form-msg"></div>
+      </article>
+    </section>
+
+    <section class="panel">
+      <div class="panel-header">
+        <h2>Inventaire de la flotte ESP32-S3</h2>
+        <span class="muted" id="lastRefresh">Actualisation auto 2s</span>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Appareil</th>
+              <th>Rôle</th>
+              <th>Version</th>
+              <th>Slot A/B</th>
+              <th>État OTA</th>
+              <th>Santé (Temp / RSSI / Heap)</th>
+              <th>Boots / Rollbacks</th>
+              <th>Sécurité Matérielle</th>
+              <th>Statut</th>
+            </tr>
+          </thead>
+          <tbody id="devicesBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="grid-2">
+      <article class="panel">
+        <div class="panel-header">
+          <h2>Catalogue des versions vérifiées</h2>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Version</th>
+                <th>Taille</th>
+                <th>SHA-256</th>
+                <th>Publié</th>
+              </tr>
+            </thead>
+            <tbody id="firmwaresBody"></tbody>
+          </table>
+        </div>
+      </article>
+
+      <article class="panel">
+        <div class="panel-header">
+          <h2>Journal de sécurité &amp; événements OTA</h2>
+          <div class="filter-pills">
+            <button class="pill active" data-sev="all">Tous</button>
+            <button class="pill" data-sev="critical">Critiques</button>
+            <button class="pill" data-sev="warning">Alertes</button>
+          </div>
+        </div>
+        <div id="eventsFeed" class="events-feed"></div>
+      </article>
+    </section>
+  </main>
+
+  <script src="/app.js"></script>
+</body>
+</html>
