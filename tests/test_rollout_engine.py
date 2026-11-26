@@ -94,3 +94,13 @@ def test_canary_auto_halts_on_rollback(tmp_path: Path):
     with pytest.raises(RolloutConflictError):
         promote_rollout(db, lambda d, p: sent.append((d, p)), rollout["id"], "https://127.0.0.1:8443")
     assert len(sent) == 1  # Aucune commande envoyée aux nœuds production
+
+
+def test_telemetry_preserves_canary_after_status_lwt(tmp_path: Path):
+    db = FleetDB(tmp_path / "fleet.db")
+    db.set_device_status("esp32s3-01", "online")
+    db.upsert_telemetry({"device_id": "esp32s3-01", "version": "1.0.0", "status": "online", "is_canary": True})
+    assert db.get_device("esp32s3-01")["is_canary"] == 1
+    db.set_device_canary("esp32s3-01", False)
+    db.upsert_telemetry({"device_id": "esp32s3-01", "version": "1.0.0", "status": "online", "is_canary": True})
+    assert db.get_device("esp32s3-01")["is_canary"] == 0

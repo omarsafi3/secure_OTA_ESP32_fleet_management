@@ -1,144 +1,268 @@
 <!DOCTYPE html>
-<html lang="fr">
+<html lang="fr" data-theme="light">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>ISIMS — Secure OTA Fleet Control</title>
+  <title>Secure OTA Fleet — ISIMS ESP32-S3</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%23007aff'%3E%3Cpath d='M12 2L4 5.5v6c0 5 3.4 9.7 8 11 4.6-1.3 8-6 8-11v-6L12 2z'/%3E%3C/svg%3E" />
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
-  <header class="topbar">
-    <div>
-      <h1>ISIMS — Secure OTA Fleet Control</h1>
-      <p class="subtitle">Flotte ESP32-S3 N8R2 • Secure Boot v2 (RSA-3072) • MQTT TLS &amp; HTTPS</p>
-    </div>
-    <div class="header-actions">
-      <span id="healthBadge" class="badge badge-muted">Connexion...</span>
-      <label class="api-key-box">
-        <span>Clé API</span>
-        <input id="apiKeyInput" type="password" placeholder="isims-ota-admin-key-2026" />
-      </label>
-    </div>
-  </header>
-
-  <main class="container">
-    <section class="kpis">
-      <div class="kpi-card">
-        <span class="kpi-label">Appareils en ligne</span>
-        <strong id="kpiOnline" class="kpi-value">0 / 0</strong>
-      </div>
-      <div class="kpi-card">
-        <span class="kpi-label">Version majoritaire</span>
-        <strong id="kpiVersion" class="kpi-value">—</strong>
-      </div>
-      <div class="kpi-card">
-        <span class="kpi-label">Déploiement Canary</span>
-        <strong id="kpiRollout" class="kpi-value">Inactif</strong>
-      </div>
-      <div class="kpi-card">
-        <span class="kpi-label">Alertes / Rejets bloqués</span>
-        <strong id="kpiBlocked" class="kpi-value kpi-alert">0</strong>
-      </div>
-    </section>
-
-    <div id="haltBanner" class="halt-banner hidden">
-      <strong>ARRÊT AUTOMATIQUE DU DÉPLOIEMENT :</strong>
-      <span id="haltReason">Un nœud Canary a déclenché un rollback ou rejet sécurité. La vague Production (90%) est protégée.</span>
-    </div>
-
-    <section class="grid-2">
-      <article class="panel">
-        <div class="panel-header">
-          <h2>Déploiement progressif (Canary → 100%)</h2>
-        </div>
-        <form id="rolloutForm" class="inline-form">
-          <select id="rolloutVersion" required>
-            <option value="">Choisir un firmware signé...</option>
-          </select>
-          <input id="canaryPct" type="number" min="1" max="100" value="10" title="Pourcentage Canary" />
-          <span class="unit">% Canary</span>
-          <button type="submit" class="btn btn-primary">Lancer Canary</button>
-        </form>
-        <div id="activeRolloutBox" class="rollout-box">
-          <p class="muted">Aucun déploiement enregistré.</p>
-        </div>
-      </article>
-
-      <article class="panel">
-        <div class="panel-header">
-          <h2>Publier un firmware signé (.bin + RSA-3072)</h2>
-        </div>
-        <form id="uploadForm" class="stack-form">
-          <div class="row">
-            <input id="fwVersion" type="text" placeholder="Version (ex: 1.1.0)" required />
-            <input id="fwNotes" type="text" placeholder="Notes de version" />
+  <div id="appShell" class="app-shell">
+    <!-- Barre supérieure translucide flottante (chrome Apple) -->
+    <header class="chrome-bar">
+      <div class="chrome-inner">
+        <div class="brand">
+          <div class="app-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 2.5L4.5 5.8v5.7c0 4.9 3.2 9.4 7.5 10.9 4.3-1.5 7.5-6 7.5-10.9V5.8L12 2.5z"/>
+              <path d="M9 12.2l2 2 4-4.2"/>
+            </svg>
           </div>
-          <input id="fwFile" type="file" accept=".bin" required />
-          <textarea id="fwSignature" rows="2" placeholder="Signature Base64 (RSA-3072 PKCS#1 v1.5 SHA-256)" required></textarea>
-          <button type="submit" class="btn btn-secondary">Vérifier &amp; Publier</button>
-        </form>
-        <div id="uploadMsg" class="form-msg"></div>
-      </article>
-    </section>
-
-    <section class="panel">
-      <div class="panel-header">
-        <h2>Inventaire de la flotte ESP32-S3</h2>
-        <span class="muted" id="lastRefresh">Actualisation auto 2s</span>
-      </div>
-      <div class="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th>Appareil</th>
-              <th>Rôle</th>
-              <th>Version</th>
-              <th>Slot A/B</th>
-              <th>État OTA</th>
-              <th>Santé (Temp / RSSI / Heap)</th>
-              <th>Boots / Rollbacks</th>
-              <th>Sécurité Matérielle</th>
-              <th>Statut</th>
-            </tr>
-          </thead>
-          <tbody id="devicesBody"></tbody>
-        </table>
-      </div>
-    </section>
-
-    <section class="grid-2">
-      <article class="panel">
-        <div class="panel-header">
-          <h2>Catalogue des versions vérifiées</h2>
-        </div>
-        <div class="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>Version</th>
-                <th>Taille</th>
-                <th>SHA-256</th>
-                <th>Publié</th>
-              </tr>
-            </thead>
-            <tbody id="firmwaresBody"></tbody>
-          </table>
-        </div>
-      </article>
-
-      <article class="panel">
-        <div class="panel-header">
-          <h2>Journal de sécurité &amp; événements OTA</h2>
-          <div class="filter-pills">
-            <button class="pill active" data-sev="all">Tous</button>
-            <button class="pill" data-sev="critical">Critiques</button>
-            <button class="pill" data-sev="warning">Alertes</button>
+          <div>
+            <h1>Secure OTA Fleet</h1>
+            <p class="brand-sub">ISIMS · ESP32-S3 N8R2 · RSA-3072 &amp; MQTT TLS</p>
           </div>
         </div>
-        <div id="eventsFeed" class="events-feed"></div>
-      </article>
-    </section>
-  </main>
+
+        <div class="chrome-controls">
+          <div id="healthPill" class="status-pill is-warn" role="status">
+            <span class="status-dot"></span>
+            <span id="healthText">Connexion…</span>
+          </div>
+
+          <div class="segmented" id="themeSegmented" role="group" aria-label="Thème d'interface">
+            <div class="seg-thumb" aria-hidden="true"></div>
+            <button type="button" class="seg-btn active" data-theme-opt="light">Clair</button>
+            <button type="button" class="seg-btn" data-theme-opt="dark">Sombre</button>
+          </div>
+
+          <div class="popover-anchor">
+            <button type="button" id="apiKeyBtn" class="btn btn-glass pressable" aria-expanded="false">
+              Clé API
+            </button>
+            <div id="apiKeyPopover" class="popover hidden" role="dialog" aria-label="Clé d'administration">
+              <label for="apiKeyInput" class="micro-label">Clé d'administration (X-API-Key)</label>
+              <input id="apiKeyInput" type="password" autocomplete="off" placeholder="isims-ota-admin-key-2026" />
+              <p class="hint-text">Stockée localement dans ce navigateur pour signer les commandes.</p>
+            </div>
+          </div>
+
+          <button type="button" id="openPublishBtn" class="btn btn-primary pressable">
+            + Publier
+          </button>
+        </div>
+      </div>
+      <div class="scroll-fade-edge" aria-hidden="true"></div>
+    </header>
+
+    <main class="workspace">
+      <!-- Bannière d'arrêt automatique Canary -->
+      <section id="haltBanner" class="callout-alert hidden" role="alert">
+        <div class="callout-icon" aria-hidden="true">!</div>
+        <div class="callout-body">
+          <strong>Déploiement interrompu automatiquement</strong>
+          <p id="haltReason">Un nœud Canary a déclenché un rollback ou rejet sécurité. La flotte en production reste protégée.</p>
+        </div>
+      </section>
+
+      <!-- Résumé KPI Bento -->
+      <section class="bento-kpis" aria-label="Indicateurs de flotte">
+        <article class="card kpi-card">
+          <span class="micro-label">Flotte en ligne</span>
+          <div class="kpi-row">
+            <strong id="kpiOnline" class="kpi-num">0 / 0</strong>
+            <span id="kpiOnlineSub" class="pill-tag tag-ok">Actif</span>
+          </div>
+          <div class="meter-track"><div id="kpiOnlineBar" class="meter-fill fill-ok" style="width:0%"></div></div>
+        </article>
+
+        <article class="card kpi-card">
+          <span class="micro-label">Version majoritaire</span>
+          <div class="kpi-row">
+            <strong id="kpiVersion" class="kpi-num">—</strong>
+            <span id="kpiVersionSub" class="pill-tag tag-muted">En attente</span>
+          </div>
+          <p class="card-foot">Bootloader A/B &amp; anti-downgrade SemVer</p>
+        </article>
+
+        <article class="card kpi-card">
+          <span class="micro-label">Déploiement progressif</span>
+          <div class="kpi-row">
+            <strong id="kpiRollout" class="kpi-num kpi-num-sm">Inactif</strong>
+          </div>
+          <p id="kpiRolloutSub" class="card-foot">Vague Canary 10 % → Validation → 100 %</p>
+        </article>
+
+        <article class="card kpi-card">
+          <span class="micro-label">Menaces &amp; rollbacks</span>
+          <div class="kpi-row">
+            <strong id="kpiBlocked" class="kpi-num">0</strong>
+            <span id="kpiBlockedTag" class="pill-tag tag-muted">Protégé</span>
+          </div>
+          <p class="card-foot">Signatures invalides, coupures et pannes isolées</p>
+        </article>
+      </section>
+
+      <!-- Orchestration Canary 10% -> 100% -->
+      <section class="card rollout-panel">
+        <div class="card-head">
+          <div>
+            <h2>Orchestration Canary</h2>
+            <p class="subhead">Valider d'abord sur un échantillon avant la diffusion à toute la flotte</p>
+          </div>
+          <div class="pipeline-steps" id="pipelineSteps">
+            <span class="step-chip" data-step="1">1 · Canary</span>
+            <span class="step-sep">›</span>
+            <span class="step-chip" data-step="2">2 · Auto-test</span>
+            <span class="step-sep">›</span>
+            <span class="step-chip" data-step="3">3 · Flotte 100 %</span>
+          </div>
+        </div>
+
+        <form id="rolloutForm" class="rollout-toolbar">
+          <div class="field-group grow">
+            <label for="rolloutVersion" class="micro-label">Version vérifiée</label>
+            <select id="rolloutVersion" required>
+              <option value="">Sélectionner un firmware signé…</option>
+            </select>
+          </div>
+
+          <div class="field-group canary-control">
+            <div class="label-inline">
+              <label for="canaryRange" class="micro-label">Vague Canary</label>
+              <span id="canaryLabel" class="canary-readout">10 % (1 objet)</span>
+            </div>
+            <input id="canaryRange" type="range" min="10" max="100" step="10" value="10" />
+          </div>
+
+          <button type="submit" class="btn btn-primary pressable">Lancer Canary</button>
+        </form>
+
+        <div id="activeRolloutBox" class="rollout-stage">
+          <p class="empty-state">Aucun déploiement en cours. Sélectionnez une version ci-dessus ou publiez-en une nouvelle.</p>
+        </div>
+      </section>
+
+      <!-- Inventaire Flotte ESP32-S3 -->
+      <section class="card fleet-panel">
+        <div class="card-head">
+          <div>
+            <h2>Flotte ESP32-S3 N8R2</h2>
+            <p class="subhead">Cliquez sur un appareil pour inspecter ses partitions A/B et tester la sécurité</p>
+          </div>
+          <span class="live-chip">Actualisation 2 s</span>
+        </div>
+
+        <div id="devicesList" class="devices-list" role="list">
+          <p class="empty-state">En attente de télémétrie MQTT TLS…</p>
+        </div>
+      </section>
+
+      <!-- Catalogue & Journal d'audit -->
+      <section class="bento-2">
+        <article class="card">
+          <div class="card-head">
+            <div>
+              <h2>Versions signées</h2>
+              <p class="subhead">Cliquer sur une empreinte pour la copier</p>
+            </div>
+            <button type="button" id="openPublishInlineBtn" class="btn btn-subtle pressable">+ Ajouter</button>
+          </div>
+          <div id="firmwaresList" class="release-list">
+            <p class="empty-state">Aucun firmware publié.</p>
+          </div>
+        </article>
+
+        <article class="card">
+          <div class="card-head">
+            <div>
+              <h2>Journal de sécurité</h2>
+              <p class="subhead">Événements temps réel de la flotte</p>
+            </div>
+            <div class="segmented" id="eventsSegmented" role="group" aria-label="Filtrer les événements">
+              <div class="seg-thumb" aria-hidden="true"></div>
+              <button type="button" class="seg-btn active" data-sev="all">Tous</button>
+              <button type="button" class="seg-btn" data-sev="critical">Critiques</button>
+              <button type="button" class="seg-btn" data-sev="warning">Alertes</button>
+            </div>
+          </div>
+          <div id="eventsFeed" class="events-feed">
+            <p class="empty-state">Aucun événement enregistré.</p>
+          </div>
+        </article>
+      </section>
+    </main>
+  </div>
+
+  <!-- Scrim partagé pour les feuilles coulissantes -->
+  <div id="sheetScrim" class="sheet-scrim hidden" aria-hidden="true"></div>
+
+  <!-- Feuille d'inspection d'un ESP32-S3 (glisser pour fermer 1:1) -->
+  <aside id="deviceSheet" class="sheet hidden" role="dialog" aria-modal="true" aria-labelledby="sheetDeviceTitle">
+    <div class="sheet-handle-area" data-drag-handle>
+      <div class="sheet-grabber" aria-hidden="true"></div>
+      <div class="sheet-top">
+        <div>
+          <span class="micro-label">Inspecteur matériel ESP32-S3 N8R2</span>
+          <h2 id="sheetDeviceTitle">—</h2>
+        </div>
+        <button type="button" class="btn-icon pressable" data-close-sheet="device" aria-label="Fermer">✕</button>
+      </div>
+    </div>
+    <div id="deviceSheetBody" class="sheet-body"></div>
+  </aside>
+
+  <!-- Feuille de publication d'un firmware signé -->
+  <aside id="publishSheet" class="sheet hidden" role="dialog" aria-modal="true" aria-labelledby="publishSheetTitle">
+    <div class="sheet-handle-area" data-drag-handle>
+      <div class="sheet-grabber" aria-hidden="true"></div>
+      <div class="sheet-top">
+        <div>
+          <span class="micro-label">Chaîne de confiance RSA-3072</span>
+          <h2 id="publishSheetTitle">Publier un firmware</h2>
+        </div>
+        <button type="button" class="btn-icon pressable" data-close-sheet="publish" aria-label="Fermer">✕</button>
+      </div>
+    </div>
+    <div class="sheet-body">
+      <form id="uploadForm" class="sheet-form">
+        <div id="dropZone" class="drop-zone">
+          <input id="fwFilesPicker" type="file" accept=".bin,.json" multiple class="visually-hidden" />
+          <p class="drop-title">Déposer <code>.bin</code> et/ou <code>manifest*.json</code></p>
+          <p class="drop-sub">Le fichier manifest JSON remplit automatiquement la version et la signature RSA-3072.</p>
+          <button type="button" id="pickFilesBtn" class="btn btn-subtle pressable">Choisir les fichiers…</button>
+          <div id="selectedFileChip" class="file-chip hidden"></div>
+        </div>
+
+        <div class="field-group">
+          <label for="fwVersion" class="micro-label">Version SemVer</label>
+          <input id="fwVersion" type="text" placeholder="1.1.0" required />
+        </div>
+
+        <div class="field-group">
+          <label for="fwNotes" class="micro-label">Notes de version</label>
+          <input id="fwNotes" type="text" placeholder="Correctifs Wi-Fi & télémétrie" />
+        </div>
+
+        <div class="field-group">
+          <label for="fwSignature" class="micro-label">Signature Base64 (RSA-3072 PKCS#1 v1.5 SHA-256)</label>
+          <textarea id="fwSignature" rows="4" placeholder="Coller la signature ou importer manifest*.json" required></textarea>
+        </div>
+
+        <div id="uploadMsg" class="inline-feedback"></div>
+
+        <div class="sheet-actions">
+          <button type="submit" id="publishSubmitBtn" class="btn btn-primary pressable full-width">
+            Vérifier la signature &amp; Publier
+          </button>
+        </div>
+      </form>
+    </div>
+  </aside>
+
+  <!-- Pile de notifications toast (sans alert() bloquant) -->
+  <div id="toastStack" class="toast-stack" aria-live="polite"></div>
 
   <script src="/app.js"></script>
 </body>

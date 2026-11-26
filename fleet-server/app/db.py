@@ -53,6 +53,7 @@ class FleetDB:
                     secure_boot INTEGER NOT NULL DEFAULT 0,
                     flash_enc INTEGER NOT NULL DEFAULT 0,
                     is_canary INTEGER NOT NULL DEFAULT 0,
+                    canary_overridden INTEGER NOT NULL DEFAULT 0,
                     last_seen TEXT NOT NULL
                 );
 
@@ -105,10 +106,13 @@ class FleetDB:
         device_id = data["device_id"]
         with self._conn() as conn:
             existing = conn.execute(
-                "SELECT is_canary FROM devices WHERE device_id = ?", (device_id,)
+                "SELECT is_canary, canary_overridden FROM devices WHERE device_id = ?", (device_id,)
             ).fetchone()
-            # Préserver le flag canary modifié manuellement depuis l'UI
-            is_canary = existing["is_canary"] if existing is not None else int(bool(data.get("is_canary", False)))
+            # Préserver le flag canary uniquement s'il a été modifié manuellement depuis l'UI
+            if existing is not None and existing["canary_overridden"]:
+                is_canary = existing["is_canary"]
+            else:
+                is_canary = int(bool(data.get("is_canary", False)))
             conn.execute(
                 """
                 INSERT INTO devices (
@@ -129,6 +133,7 @@ class FleetDB:
                     rollback_count=excluded.rollback_count,
                     secure_boot=excluded.secure_boot,
                     flash_enc=excluded.flash_enc,
+                    is_canary=excluded.is_canary,
                     last_seen=excluded.last_seen
                 """,
                 (
@@ -165,7 +170,7 @@ class FleetDB:
     def set_device_canary(self, device_id: str, is_canary: bool) -> dict[str, Any] | None:
         with self._conn() as conn:
             conn.execute(
-                "UPDATE devices SET is_canary = ? WHERE device_id = ?",
+                "UPDATE devices SET is_canary = ?, canary_overridden = 1 WHERE device_id = ?",
                 (int(is_canary), device_id),
             )
             row = conn.execute("SELECT * FROM devices WHERE device_id = ?", (device_id,)).fetchone()
