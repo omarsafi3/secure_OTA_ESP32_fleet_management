@@ -17,39 +17,52 @@ fi
 
 mkdir -p "$REL_DIR"
 
-build_variant() {
-  local version="$1"
-  local out_name="$2"
-  local extra_cfg="$3"
+# Liste : "version|nom_sortie|extra_kconfig"
+VARIANTS=(
+  "1.0.0|firmware_v1.0.0|"
+  "1.1.0|firmware_v1.1.0|"
+  "1.2.0|firmware_v1.2.0-faulty|CONFIG_FLEET_DEMO_SIMULATE_FAULT=y"
+  "1.3.0|firmware_v1.3.0|"
+  "1.4.0|firmware_v1.4.0|"
+  "1.5.0|firmware_v1.5.0|"
+  "1.6.0|firmware_v1.6.0-faulty|CONFIG_FLEET_DEMO_SIMULATE_FAULT=y"
+)
 
-  echo "=== Compilation ESP32-S3 N8R2 v${version} (${out_name}) via Docker espressif/idf:v5.3.2 ==="
-  docker run --rm \
-    -u "$(id -u):$(id -g)" \
-    -e HOME=/tmp \
-    -v "$ROOT:/work" \
-    -w /work/firmware \
-    espressif/idf:v5.3.2 \
-    bash -c "
-      set -e
-      rm -rf build sdkconfig
+echo "=== Compilation batch ESP32-S3 N8R2 (ccache partagé) via Docker espressif/idf:v5.3.2 ==="
+docker run --rm \
+  -u "$(id -u):$(id -g)" \
+  -e HOME=/tmp \
+  -e CCACHE_DIR=/tmp/.ccache \
+  -v "$ROOT:/work" \
+  -w /work/firmware \
+  espressif/idf:v5.3.2 \
+  bash -c '
+    set -e
+    build_one() {
+      local ver="$1" name="$2" extra="$3"
+      echo "--- Build ${name}.bin (v${ver}) ---"
+      rm -rf build sdkconfig sdkconfig.tmp
       cp sdkconfig.defaults sdkconfig.tmp
-      ${extra_cfg}
-      idf.py -DSDKCONFIG_DEFAULTS='sdkconfig.tmp' -DPROJECT_VER='${version}' set-target esp32s3
-      idf.py -DSDKCONFIG_DEFAULTS='sdkconfig.tmp' -DPROJECT_VER='${version}' build
-      cp build/secure_ota_fleet.bin '/work/firmware/releases/${out_name}.bin'
+      [ -n "$extra" ] && echo "$extra" >> sdkconfig.tmp
+      idf.py -DSDKCONFIG_DEFAULTS="sdkconfig.tmp" -DPROJECT_VER="$ver" set-target esp32s3
+      idf.py -DSDKCONFIG_DEFAULTS="sdkconfig.tmp" -DPROJECT_VER="$ver" build
+      cp build/secure_ota_fleet.bin "/work/firmware/releases/${name}.bin"
       rm -f sdkconfig.tmp
-    "
+    }
+    for entry in "$@"; do
+      IFS="|" read -r ver name extra <<< "$entry"
+      build_one "$ver" "$name" "$extra"
+    done
+  ' -- "${VARIANTS[@]}"
 
+for entry in "${VARIANTS[@]}"; do
+  IFS="|" read -r version out_name _ <<< "$entry"
   "$ROOT/.venv/bin/python" "$ROOT/scripts/sign_firmware.py" \
     --binary "$REL_DIR/${out_name}.bin" \
     --version "$version" \
     --key "$PRIV_KEY" \
     --out-manifest "$REL_DIR/manifest_${out_name}.json"
-}
-
-build_variant "1.0.0" "firmware_v1.0.0" ""
-build_variant "1.1.0" "firmware_v1.1.0" ""
-build_variant "1.2.0" "firmware_v1.2.0-faulty" "echo 'CONFIG_FLEET_DEMO_SIMULATE_FAULT=y' >> sdkconfig.tmp"
+done
 
 echo "=== Artefacts générés dans $REL_DIR ==="
 ls -lh "$REL_DIR"
