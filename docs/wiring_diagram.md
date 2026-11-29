@@ -1,34 +1,64 @@
 # Schéma de câblage — ESP32-S3-DevKitC-1 N8R2
 
-## 1. Mode Zéro-Câblage (Recommandé pour la flotte de 3 ESP32-S3)
+## 1. Vue d'ensemble (3 cartes, sans Hub USB)
 
-La carte **ESP32-S3-DevKitC-1 N8R2** intègre nativement tout le matériel nécessaire au prototype :
-
-| Broche / Périphérique | Fonction dans le firmware | Code couleur / Rôle |
-|---|---|---|
-| **USB-C (`UART` ou `USB`)** | Alimentation 5 V + Console série (`115200 bps`) | Connexion vers Hub USB du PC |
-| **`GPIO48` (LED RGB WS2812 intégrée)** | État visuel de la mise à jour OTA | **Bleu** = Démarrage · **Vert** = Sain · **Ambre** = OTA en cours · **Rouge** = Attaque bloquée · **Magenta** = Rollback |
-| **`GPIO0` (Bouton `BOOT` intégré)** | Simulation physique de panne applicative | Maintenir `BOOT` enfoncé au redémarrage `PENDING_VERIFY` déclenche le rollback matériel |
-| **Capteur thermique interne SoC** | Télémétrie santé en temps réel | Température interne ESP32-S3 (°C) envoyée via MQTT TLS |
+Les 3 cartes ESP32-S3-DevKitC-1 N8R2 sont connectées **directement** aux ports USB du PC via des **câbles USB-C DATA** (sans Hub USB alimenté). Chaque carte dispose de **3 LEDs externes** (rouge, bleue, verte) pour l'indication visuelle de l'état OTA.
 
 ```text
   [PC Portable / Hotspot Wi-Fi + Fleet Server Docker]
-          │  (USB Hub 4 ports — câbles DATA USB-C)
-          ├──► [ESP32-S3 #1 : Canary]  ── GPIO48 (LED RGB) / GPIO0 (BOOT)
-          ├──► [ESP32-S3 #2 : Prod 1]  ── GPIO48 (LED RGB) / GPIO0 (BOOT)
-          └──► [ESP32-S3 #3 : Prod 2]  ── GPIO48 (LED RGB) / GPIO0 (BOOT)
+          │
+          ├── USB-C DATA ──► [ESP32-S3 #1 : Canary]  ── 3 LEDs (R/B/V) + GPIO0 (BOOT)
+          │
+          ├── USB-C DATA ──► [ESP32-S3 #2 : Prod 1]  ── 3 LEDs (R/B/V) + GPIO0 (BOOT)
+          │
+          └── USB-C DATA ──► [ESP32-S3 #3 : Prod 2]  ── 3 LEDs (R/B/V) + GPIO0 (BOOT)
 ```
 
-> **Note :** Sur certaines révisions clone de l'ESP32-S3-DevKitC-1, la LED RGB intégrée est câblée sur `GPIO38` au lieu de `GPIO48`. Configurable via `CONFIG_FLEET_RGB_LED_GPIO` dans `Kconfig.projbuild`.
+## 2. Câblage des 3 LEDs par carte (Breadboard)
 
-## 2. Câblage optionnel sur Breadboard (LEDs externes)
-
-Si vous souhaitez des voyants déportés bien visibles devant le jury :
+Chaque carte ESP32-S3 N8R2 est câblée de la même manière :
 
 ```text
 ESP32-S3 N8R2                     Breadboard
-  GPIO4  ────[ 220 Ω ]────► (+) LED Verte  (-) ────┐
-  GPIO5  ────[ 220 Ω ]────► (+) LED Jaune  (-) ────┼──► GND
-  GPIO6  ────[ 220 Ω ]────► (+) LED Rouge  (-) ────┘
-  GPIO0  ──── Bouton poussoir (pull-up interne) ──────► GND
+  GPIO4  ────[ 220 Ω ]────► (+) LED Rouge (-) ────┐
+  GPIO5  ────[ 220 Ω ]────► (+) LED Bleue (-) ────┼──► GND
+  GPIO6  ────[ 220 Ω ]────► (+) LED Verte (-) ────┘
+  GPIO0  ──── Bouton BOOT intégré (pull-up interne)
 ```
+
+> **Note :** Les GPIOs par défaut (4, 5, 6) sont configurables via `idf.py menuconfig` → *Secure OTA Fleet Configuration* → `GPIO LED Rouge/Bleue/Verte`.
+
+## 3. Tableau des connexions
+
+| Broche ESP32-S3 | Direction | Composant | Fonction firmware |
+|---|---|---|---|
+| **`GPIO4`** | Sortie | LED Rouge + 220 Ω → GND | Attaque rejetée (`LED_SECURITY_ALERT`) / Rollback (`LED_ROLLBACK`) |
+| **`GPIO5`** | Sortie | LED Bleue + 220 Ω → GND | Démarrage (`LED_BOOTING`) / OTA en cours (`LED_OTA_PROGRESS`) / Rollback (`LED_ROLLBACK`) |
+| **`GPIO6`** | Sortie | LED Verte + 220 Ω → GND | Sain (`LED_HEALTHY`) / OTA en cours (`LED_OTA_PROGRESS`) |
+| **`GPIO0`** | Entrée | Bouton `BOOT` intégré | Test physique de panne : maintenir enfoncé au reboot `PENDING_VERIFY` → rollback matériel |
+| **USB-C** | — | Câble DATA vers PC | Alimentation 5 V + Console série (115200 bps) |
+
+## 4. Code couleur visuel des LEDs
+
+| État OTA | 🔴 Rouge | 🔵 Bleu | 🟢 Vert | Effet visuel |
+|---|:---:|:---:|:---:|---|
+| **Démarrage** | OFF | **ON** | OFF | Bleu seul |
+| **Sain** | OFF | OFF | **ON** | Vert seul |
+| **OTA en cours** | OFF | **ON** | **ON** | Bleu + Vert (effet cyan) |
+| **Attaque bloquée** | **ON** | OFF | OFF | Rouge seul |
+| **Rollback** | **ON** | **ON** | OFF | Rouge + Bleu (effet magenta) |
+
+## 5. Capteur de température interne
+
+Le **capteur thermique intégré au SoC ESP32-S3** fournit la télémétrie santé en temps réel. Aucun composant externe nécessaire.
+
+| Périphérique | Protocole | Intervalle | Usage |
+|---|---|---|---|
+| Capteur temp. SoC | Registre interne | Toutes les 10 s (configurable) | Température °C envoyée via MQTT TLS |
+
+## 6. Conseils de montage
+
+1. **Vérifier les câbles USB-C :** utiliser impérativement des câbles **DATA** (pas charge uniquement). Pour le vérifier : brancher la carte et lancer `idf.py monitor` — si aucun port série n'apparaît, le câble est en charge seule.
+2. **Résistances 220 Ω :** valeur standard pour limiter le courant à ~15 mA sous 3.3 V. Des valeurs de 150 Ω à 330 Ω fonctionnent aussi.
+3. **GND commun :** les cathodes des 3 LEDs d'une même carte se rejoignent sur un seul pin `GND` de l'ESP32-S3.
+4. **Identification des cartes :** étiqueter physiquement chaque carte (`CANARY`, `PROD-1`, `PROD-2`) pour la soutenance.

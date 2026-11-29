@@ -33,10 +33,26 @@ menu "Secure OTA Fleet Configuration"
         range 3 300
         default 10
 
-    config FLEET_RGB_LED_GPIO
-        int "GPIO LED RGB WS2812 intégrée (DevKitC-1 = 48 ou 38)"
+    config FLEET_LED_RED_GPIO
+        int "GPIO LED Rouge"
         range 0 48
-        default 48
+        default 4
+        help
+            Broche GPIO connectée à la LED rouge (via résistance 220 Ω).
+
+    config FLEET_LED_BLUE_GPIO
+        int "GPIO LED Bleue"
+        range 0 48
+        default 5
+        help
+            Broche GPIO connectée à la LED bleue (via résistance 220 Ω).
+
+    config FLEET_LED_GREEN_GPIO
+        int "GPIO LED Verte"
+        range 0 48
+        default 6
+        help
+            Broche GPIO connectée à la LED verte (via résistance 220 Ω).
 
     config FLEET_BOOT_BTN_GPIO
         int "GPIO Bouton BOOT pour test de panne live"

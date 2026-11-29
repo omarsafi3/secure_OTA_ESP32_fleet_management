@@ -11,7 +11,7 @@
 ![Security](https://img.shields.io/badge/Crypto-RSA--3072%20%2B%20TLS%201.2-6366f1?style=flat-square)
 ![License](https://img.shields.io/badge/License-MIT-slate?style=flat-square)
 
-[Interface](#-interface-de-contrôle-apple-design) • [Architecture](#-architecture-de-bout-en-bout) • [Sécurité & Flash](#-sécurité-matérielle--partitions-ab-8-mo) • [Matériel & Câblage](#-matériel-requis-bom-31--schéma-de-câblage) • [Démarrage Rapide](#-installation--utilisation) • [Tests](#-tests-dattaque-robustesse--résultats) • [Livrables](#-livrables-académiques)
+[Interface](#-interface-de-contrôle-apple-design) • [Architecture](#-architecture-de-bout-en-bout) • [Sécurité & Flash](#-sécurité-matérielle--partitions-ab-8-mo) • [Matériel & Câblage](#-matériel-requis-bom--schéma-de-câblage) • [Démarrage Rapide](#-installation--utilisation) • [Tests](#-tests-dattaque-robustesse--résultats) • [Livrables](#-livrables-académiques)
 
 </div>
 
@@ -21,7 +21,7 @@
 
 Une entreprise déployant des milliers d'objets connectés ne peut ni intervenir physiquement sur chaque nœud, ni prendre le risque de **briquer la flotte** lors d'une coupure ou d'exécuter un **firmware piraté**.
 
-Ce projet réalise une chaîne **IoT DevOps** industrielle complète appliquée à une flotte de **3× ESP32-S3-DevKitC-1 N8R2** :
+Ce projet réalise une chaîne **IoT DevOps** industrielle complète appliquée à une flotte de **3× ESP32-S3-DevKitC-1 N8R2** (8 Mo Flash QIO, 2 Mo PSRAM Quad, 3 LEDs discrètes R/B/V par carte, câbles USB-C DATA sans Hub) :
 
 1. **Firmware durci (`ESP-IDF v5.3.2`) :** partitions OTA A/B, **Secure Boot v2 (RSA-3072)**, **Flash Encryption (AES-XTS)**, vérification cryptographique avant installation, anti-downgrade SemVer et **rollback automatique** (`PENDING_VERIFY`).
 2. **Pipeline CI/CD (`GitHub Actions`) :** tests automatisés, compilation dans le conteneur officiel `espressif/idf:v5.3.2`, double signature RSA-3072 et publication des releases.
@@ -51,7 +51,7 @@ L'interface web (`fleet-server/static/`) adopte une ergonomie inspirée d'Apple 
 | **CI/CD** | GitHub Actions, `espressif/idf:v5.3.2`, `espsecure.py`, `sign_firmware.py` | Compilation, tests `pytest`, double signature RSA-3072, publication Release |
 | **Serveur de flotte** | FastAPI, Uvicorn HTTPS (`:8443`), SQLite WAL, Vanilla HTML/CSS/JS | Catalogue signé, API REST (`X-API-Key`), orchestration Canary, dashboard temps réel |
 | **Messagerie** | Eclipse Mosquitto 2 (`:8883`, TLS 1.2+, auth par mot de passe, LWT) | Télémétrie santé, événements sécurité, dispatch des commandes OTA |
-| **Objets (Flotte)** | 3× ESP32-S3 N8R2 (`ESP-IDF v5.3.2`, `mbedTLS 3.x`) | Vérification HTTPS CA + SHA-256 + RSA-3072, flash A/B, auto-test & rollback |
+| **Objets (Flotte)** | 3× ESP32-S3 N8R2 (`ESP-IDF v5.3.2`, `mbedTLS 3.x`), 3 LEDs (R/B/V) par carte | Vérification HTTPS CA + SHA-256 + RSA-3072, flash A/B, auto-test & rollback, indication visuelle par LEDs discrètes |
 | **Simulation** | `VirtualESP32S3` (`paho-mqtt`, `httpx`, `cryptography`, `rich`) | Émulation strictement découplée via MQTT TLS & HTTPS + partitions sur disque |
 
 ---
@@ -83,7 +83,7 @@ L'interface web (`fleet-server/static/`) adopte une ergonomie inspirée d'Apple 
   <img src="docs/report/figures/fig_canary_flow.png" alt="Déploiement progressif Canary" width="90%"/>
 </div>
 
-- **Vague 1 (`canary_percent`, défaut 10 %) :** cible prioritairement les nœuds marqués `is_canary` (`esp32s3-01`).
+- **Vague 1 (`canary_percent`, défaut 10 %) :** cible prioritairement le nœud marqué `is_canary` (`esp32s3-01`, LED bleue pendant le transfert puis LED verte si validé).
 - **Garde-fou automatique :** tant que tous les nœuds Canary n'ont pas renvoyé `OTA_VALIDATED`, la promotion est refusée (`HTTP 409`).
 - **Arrêt immédiat (`halted_rollback`) :** si un nœud Canary remonte `OTA_ROLLBACK` ou un rejet cryptographique (`SECURITY_REJECT_*`), le serveur bloque définitivement le déploiement pour préserver les 90 % restants en production.
 
@@ -109,31 +109,42 @@ L'interface web (`fleet-server/static/`) adopte une ergonomie inspirée d'Apple 
 
 ---
 
-## 🔌 Matériel requis (BOM 3+1) & Schéma de câblage
+## 🔌 Matériel requis (BOM) & Schéma de câblage
 
 | Composant | Qté | Rôle |
 |---|---:|---|
-| **ESP32-S3-DevKitC-1 N8R2** (8 Mo Flash QIO, 2 Mo PSRAM Quad) | **4** *(3 min.)* | 1 Canary + 2 Production + **1 carte de secours** pour tester les eFuses |
-| **Câbles USB-C DATA** | **3–4** | Flashage UART & console série (attention : câbles DATA obligatoires) |
-| **Hub USB alimenté (4 ports)** | **1** | Supervision simultanée & test physique de coupure d'alimentation |
+| **ESP32-S3-DevKitC-1 N8R2** (8 Mo Flash QIO, 2 Mo PSRAM Quad) | **3** | 1 Canary + 2 Production |
+| **Câbles USB-C DATA** (sans Hub USB) | **3** | Flashage UART & console série — branchement direct sur les ports USB du PC |
+| **LED 5 mm Rouge** | **3** | 1 par carte — indicateur d'attaque / rollback |
+| **LED 5 mm Bleue** | **3** | 1 par carte — indicateur de démarrage / OTA |
+| **LED 5 mm Verte** | **3** | 1 par carte — indicateur de santé |
+| **Résistances 220 Ω** | **9** | 1 par LED (limitation de courant) |
+| **Fils Dupont + Mini Breadboard** | **3 sets** | Câblage des 3 LEDs par carte |
 
-### Mode Zéro-Câblage (périphériques intégrés à l'ESP32-S3-DevKitC-1)
+### Câblage des LEDs (3 par carte, breadboard)
 
 ```text
   [PC Portable / Hotspot Wi-Fi + Fleet Server Docker]
-          │  (Hub USB 4 ports — câbles DATA USB-C)
-          ├──► [ESP32-S3 #1 : Canary]  ── GPIO48 (LED RGB) / GPIO0 (BOOT)
-          ├──► [ESP32-S3 #2 : Prod 1]  ── GPIO48 (LED RGB) / GPIO0 (BOOT)
-          └──► [ESP32-S3 #3 : Prod 2]  ── GPIO48 (LED RGB) / GPIO0 (BOOT)
+          │  (3 câbles DATA USB-C — branchement direct, sans Hub)
+          ├── USB-C ──► [ESP32-S3 #1 : Canary]  ── 3 LEDs (R/B/V) + GPIO0 (BOOT)
+          ├── USB-C ──► [ESP32-S3 #2 : Prod 1]  ── 3 LEDs (R/B/V) + GPIO0 (BOOT)
+          └── USB-C ──► [ESP32-S3 #3 : Prod 2]  ── 3 LEDs (R/B/V) + GPIO0 (BOOT)
+
+  Par carte :
+    GPIO4  ────[ 220 Ω ]────► (+) LED Rouge (-) ────┐
+    GPIO5  ────[ 220 Ω ]────► (+) LED Bleue (-) ────┼──► GND
+    GPIO6  ────[ 220 Ω ]────► (+) LED Verte (-) ────┘
 ```
 
-| Broche intégrée | Usage dans le firmware | Indication visuelle / Action |
+| Broche | Usage dans le firmware | Indication visuelle / Action |
 |---|---|---|
-| **`GPIO48`** (LED RGB WS2812) | État temps réel OTA & sécurité | **Bleu** = Boot · **Vert** = Sain · **Ambre** = OTA · **Rouge** = Attaque rejetée · **Magenta** = Rollback |
+| **`GPIO4`** (LED Rouge) | Alerte sécurité & rollback | **Rouge seul** = Attaque rejetée · **Rouge + Bleu** = Rollback |
+| **`GPIO5`** (LED Bleue) | Démarrage & OTA & rollback | **Bleu seul** = Boot · **Bleu + Vert** = OTA en cours · **Rouge + Bleu** = Rollback |
+| **`GPIO6`** (LED Verte) | Santé & OTA | **Vert seul** = Sain · **Bleu + Vert** = OTA en cours |
 | **`GPIO0`** (Bouton `BOOT`) | Test physique de panne | Maintenir enfoncé au reboot `PENDING_VERIFY` déclenche un rollback matériel |
 | **Capteur thermique SoC** | Télémétrie santé | Température interne envoyée en MQTT TLS toutes les 10 s |
 
-> Détails complets et câblage breadboard optionnel : [docs/hardware_bom.md](docs/hardware_bom.md) et [docs/wiring_diagram.md](docs/wiring_diagram.md).
+> Détails complets, BOM et câblage : [docs/hardware_bom.md](docs/hardware_bom.md) et [docs/wiring_diagram.md](docs/wiring_diagram.md).
 
 ---
 

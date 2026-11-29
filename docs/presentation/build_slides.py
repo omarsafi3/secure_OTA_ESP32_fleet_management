@@ -210,7 +210,7 @@ def build():
         "Équipe : Anas Kammoun  •  Omar Safi  •  Mohamed Yassine Maalej",
         "Encadrante : Prof. Lamia Fourati Chaari",
         "Cible matérielle : 3× ESP32-S3-DevKitC-1 N8R2 (Wi-Fi / BLE 5.0)",
-        "Date de soutenance : [Date de soutenance]",
+        "Date de soutenance : 07/12/2026",
     ]
     for ml in meta_lines:
         pm = tf.add_paragraph()

@@ -1,13 +1,49 @@
 # Liste du matériel (BOM) — Projet 11 : OTA Sécurisé & Flotte ESP32-S3 N8R2
 
-## Matériel requis (Flotte de 3 objets + 1 carte de sécurité)
+## Matériel requis (Flotte de 3 objets)
 
 | Référence | Quantité | Rôle | Remarques essentielles |
 |---|---|---|---|
-| **ESP32-S3-DevKitC-1 N8R2** (8 Mo Flash QIO, 2 Mo PSRAM Quad) | **4** *(3 min.)* | 1 nœud **Canary (10 %)** + 2 nœuds **Production** + **1 carte de test** | Indispensable d'avoir 1 carte de test avant de programmer les eFuses Secure Boot / Flash Encryption. |
-| **Câbles USB-C DATA** | **3 à 4** | Flashage UART/USB-JTAG, moniteur série et alimentation | Vérifier qu'il s'agit bien de câbles **DATA** (et non charge uniquement). |
-| **Hub USB alimenté (4 ports)** | **1** *(si < 3 ports USB sur PC)* | Alimenter et superviser les 3 ESP32-S3 simultanément en soutenance | Facilite le test physique de **coupure d'alimentation pendant l'OTA** (débrancher 1 port). |
-| **Breadboard + 3× LED + 3× Résistances 220 Ω + Fils Dupont** | **Optionnel** | Indicateurs d'état externes | Les cartes ESP32-S3-DevKitC-1 intègrent déjà une **LED RGB WS2812 (`GPIO48`)**, le **bouton `BOOT` (`GPIO0`)** et un **capteur de température interne** : **aucun câblage externe n'est obligatoire**. |
+| **ESP32-S3-DevKitC-1 N8R2** (8 Mo Flash QIO, 2 Mo PSRAM Quad) | **3** | 1 nœud **Canary (10 %)** + 2 nœuds **Production** | Cartes strictement identiques — même révision N8R2. |
+| **Câbles USB-C DATA** | **3** | Flashage UART/USB-JTAG, moniteur série et alimentation | Câbles **DATA** obligatoires (et non charge uniquement). Branchement direct sur les ports USB du PC, **sans Hub USB alimenté**. |
+| **LED 5 mm Rouge** | **3** *(1 par carte)* | Indicateur d'état : **Attaque rejetée** / **Rollback** | Cathode vers GND, anode via résistance 220 Ω vers GPIO. |
+| **LED 5 mm Bleue** | **3** *(1 par carte)* | Indicateur d'état : **Démarrage** / **OTA en cours** / **Rollback** | Idem. |
+| **LED 5 mm Verte** | **3** *(1 par carte)* | Indicateur d'état : **Sain** / **OTA en cours** | Idem. |
+| **Résistances 220 Ω** | **9** *(3 par carte)* | Limitation de courant pour chaque LED | 1 résistance en série par LED. |
+| **Fils Dupont mâle-mâle** | **12** *(4 par carte)* | Connexions GPIO → LED et LED → GND | 3 fils signal + 1 fil GND commun par carte. |
+| **Mini Breadboard (170 points)** | **3** *(1 par carte)* | Support de câblage des 3 LEDs | Optionnel : on peut aussi souder directement. |
+
+## Code couleur des LEDs (3 LEDs discrètes par carte)
+
+| État OTA | LED Rouge | LED Bleue | LED Verte | Indication visuelle |
+|---|:---:|:---:|:---:|---|
+| **Démarrage** | ○ | ● | ○ | Bleu seul |
+| **Sain (Healthy)** | ○ | ○ | ● | Vert seul |
+| **OTA en cours** | ○ | ● | ● | Bleu + Vert (cyan) |
+| **Attaque rejetée** | ● | ○ | ○ | Rouge seul |
+| **Rollback automatique** | ● | ● | ○ | Rouge + Bleu (magenta) |
+
+## Câblage par carte (GPIOs par défaut)
+
+| Signal | GPIO | Composant |
+|---|---|---|
+| LED Rouge | `GPIO4` | LED Rouge → 220 Ω → GPIO4 |
+| LED Bleue | `GPIO5` | LED Bleue → 220 Ω → GPIO5 |
+| LED Verte | `GPIO6` | LED Verte → 220 Ω → GPIO6 |
+| Bouton BOOT | `GPIO0` | Bouton intégré (test panne live) |
+| GND commun | `GND` | Cathodes des 3 LEDs |
+
+> Les GPIOs sont configurables via `Kconfig.projbuild` (`CONFIG_FLEET_LED_RED_GPIO`, `CONFIG_FLEET_LED_BLUE_GPIO`, `CONFIG_FLEET_LED_GREEN_GPIO`).
+
+## Connexion USB (sans Hub)
+
+Les 3 cartes ESP32-S3 sont connectées **directement** aux ports USB du PC portable via **3 câbles USB-C DATA** :
+
+- **Port USB #1** → ESP32-S3 #1 (Canary)
+- **Port USB #2** → ESP32-S3 #2 (Production 1)
+- **Port USB #3** → ESP32-S3 #3 (Production 2)
+
+> **Important :** Vérifier que le PC dispose de **3 ports USB** disponibles (USB-A ou USB-C). Si nécessaire, utiliser un adaptateur USB-A vers USB-C.
 
 ## Règle critique sur les eFuses ESP32-S3
 

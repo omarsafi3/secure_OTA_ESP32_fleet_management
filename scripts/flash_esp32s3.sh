@@ -6,7 +6,7 @@ PORT="${1:-/dev/ttyACM0}"
 MODE="${2:-dev}" # dev | secure_dev
 
 if [[ ! -e "$PORT" ]]; then
-  echo "Port série introuvable: $PORT (vérifier câble DATA USB-C et groupe dialout)"
+  echo "Port série introuvable: $PORT (vérifier câble DATA USB-C branché directement sur le PC et groupe dialout)"
   exit 1
 fi
 
