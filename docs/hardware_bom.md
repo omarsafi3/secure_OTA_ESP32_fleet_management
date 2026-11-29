@@ -11,7 +11,7 @@
 | **LED 5 mm Verte** | **3** *(1 par carte)* | Indicateur d'état : **Sain** / **OTA en cours** | Idem. |
 | **Résistances 220 Ω** | **9** *(3 par carte)* | Limitation de courant pour chaque LED | 1 résistance en série par LED. |
 | **Fils Dupont mâle-mâle** | **12** *(4 par carte)* | Connexions GPIO → LED et LED → GND | 3 fils signal + 1 fil GND commun par carte. |
-| **Mini Breadboard (170 points)** | **3** *(1 par carte)* | Support de câblage des 3 LEDs | Optionnel : on peut aussi souder directement. |
+| **Breadboard** | **1** | Support de câblage commun pour les 9 LEDs (3 par carte) | Une seule breadboard partagée pour l'ensemble de la flotte. |
 
 ## Code couleur des LEDs (3 LEDs discrètes par carte)
 
@@ -30,7 +30,6 @@
 | LED Rouge | `GPIO4` | LED Rouge → 220 Ω → GPIO4 |
 | LED Bleue | `GPIO5` | LED Bleue → 220 Ω → GPIO5 |
 | LED Verte | `GPIO6` | LED Verte → 220 Ω → GPIO6 |
-| Bouton BOOT | `GPIO0` | Bouton intégré (test panne live) |
 | GND commun | `GND` | Cathodes des 3 LEDs |
 
 > Les GPIOs sont configurables via `Kconfig.projbuild` (`CONFIG_FLEET_LED_RED_GPIO`, `CONFIG_FLEET_LED_BLUE_GPIO`, `CONFIG_FLEET_LED_GREEN_GPIO`).

@@ -31,7 +31,7 @@
 2. **Déploiement progressif Canary (T+0:45) :** Publier `v1.1.0`, cliquer **Lancer Canary (10 %)** → seul `esp32s3-01` bascule en `ota_1` (`v1.1.0`), LED bleue+verte pendant le transfert puis LED verte ; cliquer **Promouvoir à 100 %** → les 2 autres basculent à leur tour.
 3. **Test d'attaque — Firmware altéré / non signé (T+2:15) :** Déclencher `unsigned` puis `tampered` → **LED rouge** sur la carte cible + alerte `SECURITY_REJECT_SIGNATURE` dans le journal, version inchangée.
 4. **Coupure pendant l'OTA (T+3:15) :** Débrancher le câble USB-C de `esp32s3-02` en plein transfert → rebrancher → la carte redémarre intacte sur `v1.1.0` (LED verte).
-5. **Rollback automatique (T+4:00) :** Lancer un Canary avec `v1.2.0-faulty` (ou maintenir `BOOT` `GPIO0` au redémarrage) → `esp32s3-01` annule la mise à jour (**LED rouge+bleue** = rollback), revient sur `v1.1.0` (LED verte), et le serveur passe en **`ARRÊT AUTO (Rollback)`** protégeant les 2 autres cartes.
+5. **Rollback automatique (T+4:00) :** Lancer un Canary avec `v1.2.0-faulty` → `esp32s3-01` annule la mise à jour (**LED rouge+bleue** = rollback), revient sur `v1.1.0` (LED verte), et le serveur passe en **`ARRÊT AUTO (Rollback)`** protégeant les 2 autres cartes.
 
 ## 4. Storyboard vidéo (2 min 45 s)
 

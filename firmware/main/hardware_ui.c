@@ -18,16 +18,6 @@ static void leds_off(void) {
 }
 
 void hardware_ui_init(void) {
-    /* Bouton BOOT (GPIO0) : entrée pull-up pour test de panne live */
-    gpio_config_t btn_cfg = {
-        .pin_bit_mask = (1ULL << CONFIG_FLEET_BOOT_BTN_GPIO),
-        .mode = GPIO_MODE_INPUT,
-        .pull_up_en = GPIO_PULLUP_ENABLE,
-        .pull_down_en = GPIO_PULLDOWN_DISABLE,
-        .intr_type = GPIO_INTR_DISABLE,
-    };
-    gpio_config(&btn_cfg);
-
     /* 3 LEDs discrètes : Rouge, Bleu, Vert — sorties push-pull */
     gpio_config_t led_cfg = {
         .pin_bit_mask = (1ULL << CONFIG_FLEET_LED_RED_GPIO)
@@ -88,8 +78,4 @@ float hardware_read_temp_c(void) {
         temperature_sensor_get_celsius(s_temp_sensor, &t);
     }
     return t;
-}
-
-bool hardware_is_fault_button_pressed(void) {
-    return gpio_get_level(CONFIG_FLEET_BOOT_BTN_GPIO) == 0;
 }

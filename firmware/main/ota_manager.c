@@ -324,11 +324,6 @@ bool ota_check_and_validate_boot(ota_event_cb_t emit_event) {
     return false;
 #endif
 
-    if (hardware_is_fault_button_pressed()) {
-        ota_trigger_rollback(emit_event, "Panne provoquée via bouton BOOT GPIO0");
-        return false;
-    }
-
     if (esp_get_free_heap_size() < 40960) {
         ota_trigger_rollback(emit_event, "Mémoire heap critique au démarrage");
         return false;

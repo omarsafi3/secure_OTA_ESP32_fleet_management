@@ -119,21 +119,22 @@ L'interface web (`fleet-server/static/`) adopte une ergonomie inspirée d'Apple 
 | **LED 5 mm Bleue** | **3** | 1 par carte — indicateur de démarrage / OTA |
 | **LED 5 mm Verte** | **3** | 1 par carte — indicateur de santé |
 | **Résistances 220 Ω** | **9** | 1 par LED (limitation de courant) |
-| **Fils Dupont + Mini Breadboard** | **3 sets** | Câblage des 3 LEDs par carte |
+| **Breadboard** | **1** | Support de câblage commun pour les 9 LEDs |
+| **Fils Dupont** | **12** | Connexions GPIO → LED et GND (4 par carte) |
 
 ### Câblage des LEDs (3 par carte, breadboard)
 
 ```text
   [PC Portable / Hotspot Wi-Fi + Fleet Server Docker]
           │  (3 câbles DATA USB-C — branchement direct, sans Hub)
-          ├── USB-C ──► [ESP32-S3 #1 : Canary]  ── 3 LEDs (R/B/V) + GPIO0 (BOOT)
-          ├── USB-C ──► [ESP32-S3 #2 : Prod 1]  ── 3 LEDs (R/B/V) + GPIO0 (BOOT)
-          └── USB-C ──► [ESP32-S3 #3 : Prod 2]  ── 3 LEDs (R/B/V) + GPIO0 (BOOT)
+          ├── USB-C ──► [ESP32-S3 #1 : Canary]  ── 3 LEDs (R/B/V)
+          ├── USB-C ──► [ESP32-S3 #2 : Prod 1]  ── 3 LEDs (R/B/V)
+          └── USB-C ──► [ESP32-S3 #3 : Prod 2]  ── 3 LEDs (R/B/V)
 
   Par carte :
-    GPIO4  ────[ 220 Ω ]────► (+) LED Rouge (-) ────┐
-    GPIO5  ────[ 220 Ω ]────► (+) LED Bleue (-) ────┼──► GND
-    GPIO6  ────[ 220 Ω ]────► (+) LED Verte (-) ────┘
+    GPIO4  ────► (+) LED Rouge (-) ────[ 220 Ω ]────┐
+    GPIO5  ────► (+) LED Bleue (-) ────[ 220 Ω ]────┼──► GND
+    GPIO6  ────► (+) LED Verte (-) ────[ 220 Ω ]────┘
 ```
 
 | Broche | Usage dans le firmware | Indication visuelle / Action |
@@ -141,7 +142,6 @@ L'interface web (`fleet-server/static/`) adopte une ergonomie inspirée d'Apple 
 | **`GPIO4`** (LED Rouge) | Alerte sécurité & rollback | **Rouge seul** = Attaque rejetée · **Rouge + Bleu** = Rollback |
 | **`GPIO5`** (LED Bleue) | Démarrage & OTA & rollback | **Bleu seul** = Boot · **Bleu + Vert** = OTA en cours · **Rouge + Bleu** = Rollback |
 | **`GPIO6`** (LED Verte) | Santé & OTA | **Vert seul** = Sain · **Bleu + Vert** = OTA en cours |
-| **`GPIO0`** (Bouton `BOOT`) | Test physique de panne | Maintenir enfoncé au reboot `PENDING_VERIFY` déclenche un rollback matériel |
 | **Capteur thermique SoC** | Télémétrie santé | Température interne envoyée en MQTT TLS toutes les 10 s |
 
 > Détails complets, BOM et câblage : [docs/hardware_bom.md](docs/hardware_bom.md) et [docs/wiring_diagram.md](docs/wiring_diagram.md).

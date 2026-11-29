@@ -7,11 +7,11 @@ Les 3 cartes ESP32-S3-DevKitC-1 N8R2 sont connectées **directement** aux ports 
 ```text
   [PC Portable / Hotspot Wi-Fi + Fleet Server Docker]
           │
-          ├── USB-C DATA ──► [ESP32-S3 #1 : Canary]  ── 3 LEDs (R/B/V) + GPIO0 (BOOT)
+          ├── USB-C DATA ──► [ESP32-S3 #1 : Canary]  ── 3 LEDs (R/B/V)
           │
-          ├── USB-C DATA ──► [ESP32-S3 #2 : Prod 1]  ── 3 LEDs (R/B/V) + GPIO0 (BOOT)
+          ├── USB-C DATA ──► [ESP32-S3 #2 : Prod 1]  ── 3 LEDs (R/B/V)
           │
-          └── USB-C DATA ──► [ESP32-S3 #3 : Prod 2]  ── 3 LEDs (R/B/V) + GPIO0 (BOOT)
+          └── USB-C DATA ──► [ESP32-S3 #3 : Prod 2]  ── 3 LEDs (R/B/V)
 ```
 
 ## 2. Câblage des 3 LEDs par carte (Breadboard)
@@ -20,10 +20,9 @@ Chaque carte ESP32-S3 N8R2 est câblée de la même manière :
 
 ```text
 ESP32-S3 N8R2                     Breadboard
-  GPIO4  ────[ 220 Ω ]────► (+) LED Rouge (-) ────┐
-  GPIO5  ────[ 220 Ω ]────► (+) LED Bleue (-) ────┼──► GND
-  GPIO6  ────[ 220 Ω ]────► (+) LED Verte (-) ────┘
-  GPIO0  ──── Bouton BOOT intégré (pull-up interne)
+  GPIO4  ────► (+) LED Rouge (-) ────[ 220 Ω ]────┐
+  GPIO5  ────► (+) LED Bleue (-) ────[ 220 Ω ]────┼──► GND
+  GPIO6  ────► (+) LED Verte (-) ────[ 220 Ω ]────┘
 ```
 
 > **Note :** Les GPIOs par défaut (4, 5, 6) sont configurables via `idf.py menuconfig` → *Secure OTA Fleet Configuration* → `GPIO LED Rouge/Bleue/Verte`.
@@ -35,7 +34,6 @@ ESP32-S3 N8R2                     Breadboard
 | **`GPIO4`** | Sortie | LED Rouge + 220 Ω → GND | Attaque rejetée (`LED_SECURITY_ALERT`) / Rollback (`LED_ROLLBACK`) |
 | **`GPIO5`** | Sortie | LED Bleue + 220 Ω → GND | Démarrage (`LED_BOOTING`) / OTA en cours (`LED_OTA_PROGRESS`) / Rollback (`LED_ROLLBACK`) |
 | **`GPIO6`** | Sortie | LED Verte + 220 Ω → GND | Sain (`LED_HEALTHY`) / OTA en cours (`LED_OTA_PROGRESS`) |
-| **`GPIO0`** | Entrée | Bouton `BOOT` intégré | Test physique de panne : maintenir enfoncé au reboot `PENDING_VERIFY` → rollback matériel |
 | **USB-C** | — | Câble DATA vers PC | Alimentation 5 V + Console série (115200 bps) |
 
 ## 4. Code couleur visuel des LEDs

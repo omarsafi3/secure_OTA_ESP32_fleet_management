@@ -54,11 +54,6 @@ menu "Secure OTA Fleet Configuration"
         help
             Broche GPIO connectée à la LED verte (via résistance 220 Ω).
 
-    config FLEET_BOOT_BTN_GPIO
-        int "GPIO Bouton BOOT pour test de panne live"
-        range 0 48
-        default 0
-
     config FLEET_DEMO_SIMULATE_FAULT
         bool "Simuler une panne critique au démarrage (test rollback automatique)"
         default n
