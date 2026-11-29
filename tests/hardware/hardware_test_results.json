@@ -1,0 +1,59 @@
+{
+  "all_passed": true,
+  "scenarios": [
+    {
+      "test": "1_canary_rollout",
+      "passed": true,
+      "duration_s": 56.42,
+      "evidence": "3/3 ESP32-S3 physiques v1.3.0 -> v1.4.0 sur ota_1 (Canary esp32s3-ce12ec validé avant prod)"
+    },
+    {
+      "test": "2_server_auth_and_signature_gate",
+      "passed": true,
+      "duration_s": 0.01,
+      "evidence": "HTTP 401 sans clé API, HTTP 400 si signature RSA-3072 invalide"
+    },
+    {
+      "test": "3_attack_unsigned",
+      "passed": true,
+      "duration_s": 0.82,
+      "evidence": "Firmware non signé rejeté avant téléchargement"
+    },
+    {
+      "test": "4_attack_tampered_1byte",
+      "passed": true,
+      "duration_s": 22.5,
+      "evidence": "Signature RSA-3072 invalide (binaire non authentique)"
+    },
+    {
+      "test": "5_attack_bad_sha256",
+      "passed": true,
+      "duration_s": 22.5,
+      "evidence": "Empreinte SHA-256 non conforme (binaire altéré)"
+    },
+    {
+      "test": "6_robustness_network_cut_45pct",
+      "passed": true,
+      "duration_s": 26.54,
+      "evidence": "Téléchargement interrompu (partition active intacte)"
+    },
+    {
+      "test": "7_attack_semver_downgrade",
+      "passed": true,
+      "duration_s": 0.84,
+      "evidence": "Tentative de rétrogradation (anti-rollback SemVer)"
+    },
+    {
+      "test": "8_hardware_rollback_and_canary_halt",
+      "passed": true,
+      "duration_s": 38.67,
+      "evidence": "esp32s3-ce12ec rollback_count=2 (retour ota_1 v1.4.0); halted_rollback; HTTP 409 promote bloqué"
+    },
+    {
+      "test": "9_post_rollback_recovery",
+      "passed": true,
+      "duration_s": 62.93,
+      "evidence": "3/3 ESP32-S3 physiques validés sur ota_0 v1.5.0 (boots: [20, 9, 6])"
+    }
+  ]
+}

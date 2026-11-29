@@ -148,14 +148,39 @@ def create_app(enable_mqtt: bool | None = None, db_path: Path | None = None, rel
         return record
 
     @app.get("/api/firmwares/{version}/binary")
-    def download_firmware(version: str) -> FileResponse:
+    def download_firmware(version: str, rollout_id: int | None = Query(default=None)) -> Response:
         fw = eff_db.get_firmware(version)
         if not fw:
             raise HTTPException(status_code=404, detail="Firmware introuvable")
+        if rollout_id is not None:
+            r = eff_db.get_rollout(rollout_id)
+            if r and r["state"] in ("aborted", "halted_rollback"):
+                raise HTTPException(status_code=409, detail="Déploiement interrompu")
         path = eff_releases / fw["filename"]
         if not path.exists():
             raise HTTPException(status_code=404, detail="Fichier binaire absent")
-        return FileResponse(path, media_type="application/octet-stream", filename=fw["filename"])
+        file_size = path.stat().st_size
+
+        def _stream():
+            with path.open("rb") as fh:
+                while True:
+                    if rollout_id is not None:
+                        cur = eff_db.get_rollout(rollout_id)
+                        if cur and cur["state"] in ("aborted", "halted_rollback"):
+                            return
+                    chunk = fh.read(16384)
+                    if not chunk:
+                        break
+                    yield chunk
+
+        return StreamingResponse(
+            _stream(),
+            media_type="application/octet-stream",
+            headers={
+                "Content-Length": str(file_size),
+                "Content-Disposition": f'attachment; filename="{fw["filename"]}"',
+            },
+        )
 
     @app.get("/api/rollouts")
     def list_rollouts() -> list[dict[str, Any]]:
@@ -189,7 +214,7 @@ def create_app(enable_mqtt: bool | None = None, db_path: Path | None = None, rel
     @app.post("/api/rollouts/{rollout_id}/abort", dependencies=[Depends(require_api_key)])
     def abort_existing_rollout(rollout_id: int) -> dict[str, Any]:
         try:
-            return abort_rollout(eff_db, rollout_id)
+            return abort_rollout(eff_db, rollout_id, app.state.mqtt_publish)
         except ValueError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
 

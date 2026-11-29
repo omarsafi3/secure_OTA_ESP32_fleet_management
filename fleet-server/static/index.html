@@ -5,6 +5,14 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Secure OTA Fleet — ISIMS ESP32-S3</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%23007aff'%3E%3Cpath d='M12 2L4 5.5v6c0 5 3.4 9.7 8 11 4.6-1.3 8-6 8-11v-6L12 2z'/%3E%3C/svg%3E" />
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "/vendor/three/three.module.js",
+      "three/addons/": "/vendor/three/jsm/"
+    }
+  }
+  </script>
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
@@ -104,6 +112,38 @@
         </article>
       </section>
 
+      <!-- Copie matérielle 3D Three.js (état IRL exact via GPIO4/5/6) -->
+      <section class="card twin3d-panel" aria-label="Vue 3D matérielle temps réel">
+        <div class="card-head">
+          <div>
+            <h2>Banc matériel 3D · Copie temps réel</h2>
+            <p class="subhead">Synchronisé sur l'état physique exact des 3 ESP32-S3 (GPIO4 Rouge · GPIO5 Bleu · GPIO6 Vert)</p>
+          </div>
+          <div class="twin3d-toolbar">
+            <button type="button" class="btn btn-subtle pressable" data-cam-preset="bench">Banc complet</button>
+            <button type="button" class="btn btn-subtle pressable" data-cam-preset="leds">Dessus LEDs</button>
+            <button type="button" class="btn btn-subtle pressable" data-cam-preset="canary">Focus Canary</button>
+          </div>
+        </div>
+
+        <div id="twin3dStage" class="twin3d-stage">
+          <div id="twin3dLoading" class="twin3d-loading">Chargement des modèles 3D CAD ESP32-S3…</div>
+          <div id="twin3dLogs" class="twin3d-logs" aria-live="polite"></div>
+          <div id="twin3dLabels" class="twin3d-labels"></div>
+        </div>
+
+        <div class="twin3d-foot">
+          <div class="twin3d-legend">
+            <span class="leg-item"><span class="leg-dot leg-g"></span>Vert : Sain</span>
+            <span class="leg-item"><span class="leg-dot leg-b"></span>Bleu : Boot</span>
+            <span class="leg-item"><span class="leg-dot leg-bg"></span>Bleu+Vert : OTA</span>
+            <span class="leg-item"><span class="leg-dot leg-r"></span>Rouge : Rejet sécu</span>
+            <span class="leg-item"><span class="leg-dot leg-rb"></span>Rouge+Bleu : Rollback</span>
+          </div>
+          <span class="hint-text">Glisser pour orbiter · Molette pour zoomer · Cliquer une carte pour inspecter</span>
+        </div>
+      </section>
+
       <!-- Orchestration Canary 10% -> 100% -->
       <section class="card rollout-panel">
         <div class="card-head">
@@ -151,7 +191,7 @@
             <h2>Flotte ESP32-S3 N8R2</h2>
             <p class="subhead">Cliquez sur un appareil pour inspecter ses partitions A/B et tester la sécurité</p>
           </div>
-          <span class="live-chip">Actualisation 2 s</span>
+          <span class="live-chip">Temps réel</span>
         </div>
 
         <div id="devicesList" class="devices-list" role="list">
@@ -265,5 +305,6 @@
   <div id="toastStack" class="toast-stack" aria-live="polite"></div>
 
   <script src="/app.js"></script>
+  <script type="module" src="/twin3d.js"></script>
 </body>
 </html>

@@ -34,10 +34,6 @@ static void ota_worker_task(void *arg) {
 }
 
 static void handle_ota_message(const char *data, int len) {
-    if (s_ota_running) {
-        ESP_LOGW(TAG, "OTA déjà en cours, commande ignorée");
-        return;
-    }
     char *json_str = malloc((size_t)len + 1);
     if (!json_str) return;
     memcpy(json_str, data, (size_t)len);
@@ -46,6 +42,22 @@ static void handle_ota_message(const char *data, int len) {
     cJSON *root = cJSON_Parse(json_str);
     free(json_str);
     if (!root) return;
+
+    cJSON *act = cJSON_GetObjectItem(root, "action");
+    if (cJSON_IsString(act) && strcmp(act->valuestring, "abort") == 0) {
+        cJSON *rid_item = cJSON_GetObjectItem(root, "rollout_id");
+        int target_rid = cJSON_IsNumber(rid_item) ? rid_item->valueint : 0;
+        ota_request_abort(target_rid);
+        ESP_LOGW(TAG, "Interruption OTA demandée via MQTT (rollout_id=%d)", target_rid);
+        cJSON_Delete(root);
+        return;
+    }
+
+    if (s_ota_running) {
+        ESP_LOGW(TAG, "OTA déjà en cours, commande ignorée");
+        cJSON_Delete(root);
+        return;
+    }
 
     ota_command_t *cmd = calloc(1, sizeof(ota_command_t));
     if (!cmd) {
@@ -175,6 +187,7 @@ void mqtt_fleet_publish_telemetry(void) {
     cJSON_AddStringToObject(obj, "partition", ota_get_running_partition_label());
     cJSON_AddStringToObject(obj, "ota_state", ota_get_state_string());
     cJSON_AddStringToObject(obj, "status", "online");
+    cJSON_AddStringToObject(obj, "led_state", hardware_get_led_state());
     cJSON_AddNumberToObject(obj, "rssi_dbm", rssi);
     cJSON_AddNumberToObject(obj, "free_heap", (double)esp_get_free_heap_size());
     cJSON_AddNumberToObject(obj, "temp_c", (double)hardware_read_temp_c());

@@ -523,12 +523,23 @@ window.toggleCanary = async (deviceId, currentVal, ev) => {
   }
 };
 
+function cmpSemver(a, b) {
+  const pa = String(a || "0.0.0").split(".").map((n) => parseInt(n, 10) || 0);
+  const pb = String(b || "0.0.0").split(".").map((n) => parseInt(n, 10) || 0);
+  for (let i = 0; i < 3; i++) {
+    if (pa[i] !== pb[i]) return pa[i] - pb[i];
+  }
+  return 0;
+}
+
 window.triggerAttackTest = async (deviceId, attackType) => {
-  const baseFw = state.firmwares[0];
-  if (!baseFw) {
+  if (!state.firmwares.length) {
     showToast("Publiez d'abord un firmware de référence pour lancer un test.", "warn");
     return;
   }
+  const targetFw = attackType === "downgrade"
+    ? [...state.firmwares].sort((a, b) => cmpSemver(a.version, b.version))[0]
+    : state.firmwares[0];
   try {
     await apiFetch("/api/attacks/dispatch", {
       method: "POST",
@@ -536,8 +547,8 @@ window.triggerAttackTest = async (deviceId, attackType) => {
       body: JSON.stringify({
         device_id: deviceId,
         attack_type: attackType,
-        version: attackType === "downgrade" ? baseFw.version : "9.9.9",
-        base_version: baseFw.version,
+        version: attackType === "downgrade" ? targetFw.version : "9.9.9",
+        base_version: targetFw.version,
         truncate_pct: 45,
       }),
     });
@@ -564,6 +575,21 @@ function openDeviceInspector(deviceId) {
   renderDeviceInspector();
   deviceSheetCtrl.show();
 }
+window.openDeviceInspector = openDeviceInspector;
+
+const IRL_LED_LABEL = {
+  healthy: ["tag-ok", "LED Vert · Sain"],
+  booting: ["tag-info", "LED Bleu · Démarrage"],
+  ota_progress: ["tag-info", "LEDs Bleu+Vert · OTA"],
+  security_alert: ["tag-crit", "LED Rouge · Rejet sécu"],
+  rollback: ["tag-crit", "LEDs Rouge+Bleu · Rollback"],
+  off: ["tag-muted", "LEDs Éteintes"],
+};
+function ledTagHtml(d) {
+  const key = IRL_LED_LABEL[d.led_state] ? d.led_state : (d.status === "online" ? "healthy" : "off");
+  const [cls, txt] = IRL_LED_LABEL[key];
+  return `<span class="pill-tag ${cls}">${txt}</span>`;
+}
 
 function renderDeviceInspector() {
   if (!state.inspectedDeviceId) return;
@@ -578,6 +604,7 @@ function renderDeviceInspector() {
     <div class="inspector-section">
       <div class="rollout-head-row">
         <span class="pill-tag ${d.status === "online" ? "tag-ok" : "tag-muted"}">${d.status === "online" ? "En ligne" : "Hors ligne"}</span>
+        ${ledTagHtml(d)}
         <button type="button" class="btn btn-subtle pressable" onclick="toggleCanary('${esc(d.device_id)}', ${!!d.is_canary})">
           Rôle : ${d.is_canary ? "Canary 10 %" : "Production"}
         </button>
@@ -624,6 +651,7 @@ function renderDeviceInspector() {
 }
 
 /* --- Rendus principaux --- */
+let lastHudEventId = null;
 function renderEvents() {
   const filtered = state.sevFilter === "all"
     ? state.events
@@ -641,6 +669,23 @@ function renderEvents() {
       </div>
     </div>
   `).join("") || `<p class="empty-state">Aucun événement pour ce filtre.</p>`;
+
+  const hud = document.getElementById("twin3dLogs");
+  if (!hud) return;
+  const topEvents = state.events.slice(0, 4);
+  if (lastHudEventId === null) lastHudEventId = topEvents[0]?.id ?? 0;
+  hud.innerHTML = topEvents.map((ev) => {
+    const isNew = ev.id > lastHudEventId ? " is-new" : "";
+    return `
+      <div class="twin-log-row${isNew}">
+        <span class="ev-dot sev-${esc(ev.severity)}"></span>
+        <span class="twin-log-time">${esc(ev.created_at.slice(11, 19))}</span>
+        <span class="twin-log-type">${esc(ev.event_type)}</span>
+        <code class="twin-log-dev">${esc(ev.device_id)}</code>
+        <span class="twin-log-detail">${esc(ev.detail)}</span>
+      </div>`;
+  }).join("") || `<div class="twin-log-empty">En attente d'événements…</div>`;
+  if (topEvents[0]) lastHudEventId = Math.max(lastHudEventId, topEvents[0].id);
 }
 
 function renderAll(health) {
@@ -669,10 +714,12 @@ function renderAll(health) {
   blockedTag.textContent = blocked > 0 ? `${blocked} bloqué${blocked > 1 ? "s" : ""}` : "Nominal";
 
   // Appareils
-  document.getElementById("devicesList").innerHTML = state.devices.map((d) => `
+  document.getElementById("devicesList").innerHTML = state.devices.map((d) => {
+    const ledCls = d.led_state ? `led-${d.led_state}` : (d.status === "online" ? "led-healthy" : "led-off");
+    return `
     <div class="device-row" role="listitem" tabindex="0" data-device-id="${esc(d.device_id)}">
       <div class="dev-identity">
-        <span class="dev-dot ${d.status === "online" ? "is-online" : ""}"></span>
+        <span class="dev-dot ${esc(ledCls)}"></span>
         <div>
           <div class="dev-name">${esc(d.device_id)}</div>
           <div class="dev-sub">${d.secure_boot ? "Secure Boot v2" : "Dev"} · ${d.flash_enc ? "AES-XTS" : "Clair"}</div>
@@ -702,7 +749,8 @@ function renderAll(health) {
 
       <span class="chevron" aria-hidden="true">›</span>
     </div>
-  `).join("") || `<p class="empty-state">En attente de télémétrie MQTT TLS…</p>`;
+  `;
+  }).join("") || `<p class="empty-state">En attente de télémétrie MQTT TLS…</p>`;
 
   document.querySelectorAll(".device-row").forEach((row) => {
     row.addEventListener("click", () => openDeviceInspector(row.dataset.deviceId));
@@ -789,9 +837,14 @@ function renderAll(health) {
   updateCanaryReadout();
   renderEvents();
   if (deviceSheetCtrl.isOpen()) renderDeviceInspector();
+  window.__latestFleetDevices = state.devices;
+  window.dispatchEvent(new CustomEvent("fleet:update", { detail: state.devices }));
 }
 
+let refreshInFlight = false;
 async function refreshAll() {
+  if (refreshInFlight) return;
+  refreshInFlight = true;
   try {
     const [health, devices, firmwares, rollouts, events] = await Promise.all([
       apiFetch("/api/health"),
@@ -807,8 +860,12 @@ async function refreshAll() {
     renderAll(health);
   } catch (err) {
     console.error(err);
+  } finally {
+    refreshInFlight = false;
   }
 }
 
 refreshAll();
-setInterval(refreshAll, 2000);
+setInterval(() => {
+  if (!document.hidden) refreshAll();
+}, 900);

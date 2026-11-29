@@ -104,3 +104,57 @@ def test_telemetry_preserves_canary_after_status_lwt(tmp_path: Path):
     db.set_device_canary("esp32s3-01", False)
     db.upsert_telemetry({"device_id": "esp32s3-01", "version": "1.0.0", "status": "online", "is_canary": True})
     assert db.get_device("esp32s3-01")["is_canary"] == 0
+
+
+def test_irl_led_state_lifecycle(tmp_path: Path):
+    db = FleetDB(tmp_path / "fleet.db")
+    db.upsert_telemetry({"device_id": "d1", "version": "1.0.0", "boot_count": 1, "status": "online"})
+    assert db.get_device("d1")["led_state"] == "healthy"
+
+    # Rejet sécurité -> LED Rouge reste allumée tant que boot_count ne change pas
+    handle_device_event(
+        db, lambda *_: None,
+        {"device_id": "d1", "event_type": "SECURITY_REJECT_UNSIGNED", "severity": "critical"},
+        "https://127.0.0.1:8443",
+    )
+    assert db.get_device("d1")["led_state"] == "security_alert"
+    db.upsert_telemetry({"device_id": "d1", "version": "1.0.0", "boot_count": 1, "status": "online"})
+    assert db.get_device("d1")["led_state"] == "security_alert"
+
+    # Reset matériel (boot_count incrémenté) -> retour à LED_HEALTHY (Vert)
+    db.upsert_telemetry({"device_id": "d1", "version": "1.0.0", "boot_count": 2, "status": "online"})
+    assert db.get_device("d1")["led_state"] == "healthy"
+
+    # Rollback -> Rouge+Bleu puis offline pendant reboot, puis reprise -> Vert
+    handle_device_event(
+        db, lambda *_: None,
+        {"device_id": "d1", "event_type": "OTA_ROLLBACK", "severity": "critical"},
+        "https://127.0.0.1:8443",
+    )
+    assert db.get_device("d1")["led_state"] == "rollback"
+    db.set_device_status("d1", "offline")
+    assert db.get_device("d1")["led_state"] == "rollback"
+    db.upsert_telemetry({"device_id": "d1", "version": "1.0.0", "boot_count": 3, "status": "online"})
+    assert db.get_device("d1")["led_state"] == "healthy"
+
+    # Extinction électrique -> offline -> off
+    db.set_device_status("d1", "offline")
+    assert db.get_device("d1")["led_state"] == "off"
+
+
+def test_canary_auto_halts_on_network_cut(tmp_path: Path):
+    db = FleetDB(tmp_path / "fleet.db")
+    _seed_fleet(db, 3)
+    sent: list[tuple[str, dict]] = []
+
+    rollout = start_canary_rollout(db, lambda d, p: sent.append((d, p)), "1.1.0", "https://127.0.0.1:8443", 10)
+    handle_device_event(
+        db,
+        lambda d, p: sent.append((d, p)),
+        {"device_id": "esp32s3-01", "event_type": "OTA_ABORTED_NETWORK", "severity": "warning", "rollout_id": rollout["id"]},
+        "https://127.0.0.1:8443",
+    )
+    res = db.get_rollout(rollout["id"])
+    assert res["state"] == "halted_rollback"
+    assert next(t for t in res["targets"] if t["device_id"] == "esp32s3-01")["status"] == "rolled_back"
+    assert len(sent) == 1

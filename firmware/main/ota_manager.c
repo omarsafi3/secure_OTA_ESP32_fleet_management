@@ -137,13 +137,25 @@ static void sha256_to_hex(const uint8_t digest[32], char out[65]) {
     out[64] = '\0';
 }
 
+static volatile int s_abort_rollout_id = -1;
+
+void ota_request_abort(int rollout_id) {
+    s_abort_rollout_id = rollout_id;
+}
+
+static bool ota_is_aborted(int rid) {
+    return s_abort_rollout_id == 0 || (rid > 0 && s_abort_rollout_id == rid);
+}
+
 esp_err_t ota_perform_update(const ota_command_t *cmd, ota_event_cb_t emit_event) {
+    s_abort_rollout_id = -1;
     const char *cur_ver = ota_get_running_version();
 
     if (strlen(cmd->signature) == 0) {
         hardware_set_led(LED_SECURITY_ALERT);
         emit_event("SECURITY_REJECT_UNSIGNED", "critical", cur_ver, cmd->version,
                    "Firmware non signé rejeté avant téléchargement", cmd->rollout_id);
+        hardware_blink_security_alert(5000);
         return ESP_ERR_INVALID_ARG;
     }
 
@@ -151,6 +163,7 @@ esp_err_t ota_perform_update(const ota_command_t *cmd, ota_event_cb_t emit_event
         hardware_set_led(LED_SECURITY_ALERT);
         emit_event("SECURITY_REJECT_DOWNGRADE", "critical", cur_ver, cmd->version,
                    "Tentative de rétrogradation (anti-rollback SemVer)", cmd->rollout_id);
+        hardware_blink_security_alert(5000);
         return ESP_ERR_INVALID_VERSION;
     }
 
@@ -158,6 +171,7 @@ esp_err_t ota_perform_update(const ota_command_t *cmd, ota_event_cb_t emit_event
         hardware_set_led(LED_SECURITY_ALERT);
         emit_event("SECURITY_REJECT_INSECURE_URL", "critical", cur_ver, cmd->version,
                    "Protocole non chiffré refusé (HTTPS requis)", cmd->rollout_id);
+        hardware_blink_security_alert(5000);
         return ESP_ERR_INVALID_ARG;
     }
 
@@ -180,6 +194,7 @@ esp_err_t ota_perform_update(const ota_command_t *cmd, ota_event_cb_t emit_event
     };
     esp_http_client_handle_t client = esp_http_client_init(&http_cfg);
     if (!client) {
+        hardware_set_led(LED_HEALTHY);
         return ESP_FAIL;
     }
 
@@ -187,6 +202,7 @@ esp_err_t ota_perform_update(const ota_command_t *cmd, ota_event_cb_t emit_event
     if (err != ESP_OK) {
         ESP_LOGE(TAG, "Échec connexion HTTPS: %s", esp_err_to_name(err));
         esp_http_client_cleanup(client);
+        hardware_set_led(LED_HEALTHY);
         emit_event("OTA_ABORTED_NETWORK", "warning", cur_ver, cmd->version,
                    "Connexion HTTPS impossible", cmd->rollout_id);
         return err;
@@ -197,6 +213,7 @@ esp_err_t ota_perform_update(const ota_command_t *cmd, ota_event_cb_t emit_event
     if (status_code != 200) {
         esp_http_client_close(client);
         esp_http_client_cleanup(client);
+        hardware_set_led(LED_HEALTHY);
         emit_event("OTA_ABORTED_NETWORK", "warning", cur_ver, cmd->version,
                    "Réponse HTTP invalide du serveur de flotte", cmd->rollout_id);
         return ESP_FAIL;
@@ -207,6 +224,7 @@ esp_err_t ota_perform_update(const ota_command_t *cmd, ota_event_cb_t emit_event
     if (err != ESP_OK) {
         esp_http_client_close(client);
         esp_http_client_cleanup(client);
+        hardware_set_led(LED_HEALTHY);
         return err;
     }
 
@@ -217,7 +235,12 @@ esp_err_t ota_perform_update(const ota_command_t *cmd, ota_event_cb_t emit_event
     uint8_t buf[4096];
     size_t total_read = 0;
     bool io_error = false;
+    bool aborted_by_cmd = false;
     while (1) {
+        if (ota_is_aborted(cmd->rollout_id)) {
+            aborted_by_cmd = true;
+            break;
+        }
         int r = esp_http_client_read(client, (char *)buf, sizeof(buf));
         if (r < 0) {
             io_error = true;
@@ -236,6 +259,15 @@ esp_err_t ota_perform_update(const ota_command_t *cmd, ota_event_cb_t emit_event
 
     esp_http_client_close(client);
     esp_http_client_cleanup(client);
+
+    if (aborted_by_cmd || ota_is_aborted(cmd->rollout_id)) {
+        mbedtls_sha256_free(&sha_ctx);
+        esp_ota_abort(ota_handle);
+        hardware_set_led(LED_HEALTHY);
+        emit_event("OTA_ABORTED_NETWORK", "warning", cur_ver, cmd->version,
+                   "Mise à jour interrompue à la demande", cmd->rollout_id);
+        return ESP_ERR_INVALID_STATE;
+    }
 
     if (io_error || total_read == 0 ||
         (cmd->size > 0 && total_read != cmd->size) ||
@@ -259,6 +291,7 @@ esp_err_t ota_perform_update(const ota_command_t *cmd, ota_event_cb_t emit_event
         hardware_set_led(LED_SECURITY_ALERT);
         emit_event("SECURITY_REJECT_HASH", "critical", cur_ver, cmd->version,
                    "Empreinte SHA-256 non conforme (binaire altéré)", cmd->rollout_id);
+        hardware_blink_security_alert(5000);
         return ESP_ERR_INVALID_CRC;
     }
 
@@ -267,6 +300,7 @@ esp_err_t ota_perform_update(const ota_command_t *cmd, ota_event_cb_t emit_event
         hardware_set_led(LED_SECURITY_ALERT);
         emit_event("SECURITY_REJECT_SIGNATURE", "critical", cur_ver, cmd->version,
                    "Signature RSA-3072 invalide (binaire non authentique)", cmd->rollout_id);
+        hardware_blink_security_alert(5000);
         return ESP_ERR_INVALID_RESPONSE;
     }
 
@@ -275,7 +309,15 @@ esp_err_t ota_perform_update(const ota_command_t *cmd, ota_event_cb_t emit_event
         hardware_set_led(LED_SECURITY_ALERT);
         emit_event("SECURITY_REJECT_SIGNATURE", "critical", cur_ver, cmd->version,
                    "Validation bootloader/Secure Boot échouée", cmd->rollout_id);
+        hardware_blink_security_alert(5000);
         return err;
+    }
+
+    if (ota_is_aborted(cmd->rollout_id)) {
+        hardware_set_led(LED_HEALTHY);
+        emit_event("OTA_ABORTED_NETWORK", "warning", cur_ver, cmd->version,
+                   "Mise à jour interrompue avant redémarrage", cmd->rollout_id);
+        return ESP_ERR_INVALID_STATE;
     }
 
     emit_event("OTA_VERIFIED", "info", cur_ver, cmd->version,

@@ -257,8 +257,8 @@ def build():
               [
                   ["ESP32-S3-DevKitC-1 N8R2 (8 Mo / 2 Mo PSRAM)", "4 (3+1)", "1 Canary + 2 Prod + 1 test eFuses"],
                   ["Câbles USB-C DATA", "3–4", "Flashage UART & console série"],
-                  ["Hub USB 4 ports alimenté", "1", "Alimentation & coupure physique"],
-                  ["LED RGB GPIO48 + Bouton BOOT GPIO0", "Intégrés", "État visuel & panne physique"],
+                  ["Hub USB 4 ports alimenté", "1", "Alimentation des cartes"],
+                  ["LEDs R/B/V (GPIO4/5/6) + 220 Ω", "9+9 (1 breadboard)", "État visuel temps réel"],
               ], [3.8, 1.0, 2.5])
     add_card(s4, 8.2, 1.35, 4.5, 5.4, "Code couleur LED RGB (GPIO48)", [
         "Bleu : Démarrage & connexion Wi-Fi/MQTT",
@@ -272,7 +272,7 @@ def build():
         "Dev Mode (soutenance) : chiffrement + signature actifs, UART conservé",
         "Release Mode (prod) : verrouillage permanent (documenté, non flashé en test)",
     ], AMBER, body_pt=12.0)
-    add_notes(s4, "Justifier la 4e carte de secours pour les eFuses et l'usage des périphériques embarqués GPIO48/GPIO0.")
+    add_notes(s4, "Justifier la 4e carte de secours pour les eFuses et le câblage des 3 LEDs sur une seule breadboard.")
 
     # SLIDE 5 — Flash & Rollback A/B
     s5 = prs.slides.add_slide(blank)

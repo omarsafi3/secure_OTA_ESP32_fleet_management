@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import sqlite3
 import threading
+import time
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
@@ -19,6 +20,7 @@ class FleetDB:
         self.db_path = db_path
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
         self._lock = threading.Lock()
+        self._alert_expiries: dict[str, float] = {}
         self._init_schema()
 
     @contextmanager
@@ -54,6 +56,7 @@ class FleetDB:
                     flash_enc INTEGER NOT NULL DEFAULT 0,
                     is_canary INTEGER NOT NULL DEFAULT 0,
                     canary_overridden INTEGER NOT NULL DEFAULT 0,
+                    led_state TEXT NOT NULL DEFAULT 'off',
                     last_seen TEXT NOT NULL
                 );
 
@@ -100,26 +103,45 @@ class FleetDB:
                 );
                 """
             )
+            cols = {r["name"] for r in conn.execute("PRAGMA table_info(devices)").fetchall()}
+            if "led_state" not in cols:
+                conn.execute("ALTER TABLE devices ADD COLUMN led_state TEXT NOT NULL DEFAULT 'off'")
 
     def upsert_telemetry(self, data: dict[str, Any]) -> None:
         now = utc_now_iso()
         device_id = data["device_id"]
+        new_boot = int(data.get("boot_count", 0))
         with self._conn() as conn:
             existing = conn.execute(
-                "SELECT is_canary, canary_overridden FROM devices WHERE device_id = ?", (device_id,)
+                "SELECT is_canary, canary_overridden, boot_count, led_state, status FROM devices WHERE device_id = ?",
+                (device_id,),
             ).fetchone()
             # Préserver le flag canary uniquement s'il a été modifié manuellement depuis l'UI
             if existing is not None and existing["canary_overridden"]:
                 is_canary = existing["is_canary"]
             else:
                 is_canary = int(bool(data.get("is_canary", False)))
+
+            explicit_led = data.get("led_state")
+            if explicit_led:
+                led_state = str(explicit_led)
+            elif (
+                existing is None
+                or existing["led_state"] in ("off", "booting", "rollback")
+                or new_boot > existing["boot_count"]
+            ):
+                # Après démarrage/reset physique ou reprise de connexion saine, main.c passe en LED_HEALTHY
+                led_state = "healthy"
+            else:
+                led_state = existing["led_state"]
+
             conn.execute(
                 """
                 INSERT INTO devices (
                     device_id, version, partition, ota_state, status,
                     rssi_dbm, free_heap, temp_c, uptime_s, boot_count,
-                    rollback_count, secure_boot, flash_enc, is_canary, last_seen
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    rollback_count, secure_boot, flash_enc, is_canary, led_state, last_seen
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(device_id) DO UPDATE SET
                     version=excluded.version,
                     partition=excluded.partition,
@@ -134,6 +156,7 @@ class FleetDB:
                     secure_boot=excluded.secure_boot,
                     flash_enc=excluded.flash_enc,
                     is_canary=excluded.is_canary,
+                    led_state=excluded.led_state,
                     last_seen=excluded.last_seen
                 """,
                 (
@@ -146,11 +169,12 @@ class FleetDB:
                     int(data.get("free_heap", 0)),
                     float(data.get("temp_c", 0.0)),
                     int(data.get("uptime_s", 0)),
-                    int(data.get("boot_count", 0)),
+                    new_boot,
                     int(data.get("rollback_count", 0)),
                     int(bool(data.get("secure_boot", False))),
                     int(bool(data.get("flash_enc", False))),
                     is_canary,
+                    led_state,
                     now,
                 ),
             )
@@ -158,13 +182,34 @@ class FleetDB:
     def set_device_status(self, device_id: str, status: str) -> None:
         now = utc_now_iso()
         with self._conn() as conn:
+            row = conn.execute("SELECT led_state FROM devices WHERE device_id = ?", (device_id,)).fetchone()
+            if status == "offline":
+                # Garder 'booting'/'rollback' pendant un reboot OTA; sinon alimentation coupée -> LEDs éteintes
+                led_state = row["led_state"] if (row and row["led_state"] in ("booting", "rollback")) else "off"
+            else:
+                led_state = "healthy" if (row and row["led_state"] == "off") else (row["led_state"] if row else "booting")
             conn.execute(
                 """
-                INSERT INTO devices (device_id, status, last_seen)
-                VALUES (?, ?, ?)
-                ON CONFLICT(device_id) DO UPDATE SET status=excluded.status, last_seen=excluded.last_seen
+                INSERT INTO devices (device_id, status, led_state, last_seen)
+                VALUES (?, ?, ?, ?)
+                ON CONFLICT(device_id) DO UPDATE SET
+                    status=excluded.status,
+                    led_state=excluded.led_state,
+                    last_seen=excluded.last_seen
                 """,
-                (device_id, status, now),
+                (device_id, status, led_state, now),
+            )
+
+    def set_device_led_state(self, device_id: str, led_state: str) -> None:
+        now = utc_now_iso()
+        if led_state == "security_alert":
+            self._alert_expiries[device_id] = time.monotonic() + 5.0
+        else:
+            self._alert_expiries.pop(device_id, None)
+        with self._conn() as conn:
+            conn.execute(
+                "UPDATE devices SET led_state = ?, last_seen = ? WHERE device_id = ?",
+                (led_state, now, device_id),
             )
 
     def set_device_canary(self, device_id: str, is_canary: bool) -> dict[str, Any] | None:
@@ -174,17 +219,34 @@ class FleetDB:
                 (int(is_canary), device_id),
             )
             row = conn.execute("SELECT * FROM devices WHERE device_id = ?", (device_id,)).fetchone()
-            return dict(row) if row else None
+            return self._normalize_device(dict(row), conn) if row else None
+
+    def _normalize_device(self, row: dict[str, Any], conn: sqlite3.Connection | None = None) -> dict[str, Any]:
+        did = row.get("device_id")
+        if row.get("led_state") == "security_alert" and did in self._alert_expiries:
+            if time.monotonic() >= self._alert_expiries[did]:
+                self._alert_expiries.pop(did, None)
+                row["led_state"] = "healthy"
+                if conn is not None:
+                    conn.execute("UPDATE devices SET led_state = 'healthy' WHERE device_id = ? AND led_state = 'security_alert'", (did,))
+        if row.get("status") == "offline" and row.get("led_state") in ("booting", "rollback"):
+            try:
+                age = (datetime.now(timezone.utc) - datetime.fromisoformat(row["last_seen"])).total_seconds()
+                if age > 18.0:
+                    row["led_state"] = "off"
+            except Exception:
+                pass
+        return row
 
     def list_devices(self) -> list[dict[str, Any]]:
         with self._conn() as conn:
             rows = conn.execute("SELECT * FROM devices ORDER BY is_canary DESC, device_id ASC").fetchall()
-            return [dict(r) for r in rows]
+            return [self._normalize_device(dict(r), conn) for r in rows]
 
     def get_device(self, device_id: str) -> dict[str, Any] | None:
         with self._conn() as conn:
             row = conn.execute("SELECT * FROM devices WHERE device_id = ?", (device_id,)).fetchone()
-            return dict(row) if row else None
+            return self._normalize_device(dict(row), conn) if row else None
 
     def save_firmware(self, version: str, filename: str, size: int, sha256: str, signature: str, notes: str = "") -> dict[str, Any]:
         now = utc_now_iso()
@@ -322,4 +384,12 @@ class FleetDB:
             conn.execute(
                 "UPDATE rollout_targets SET status = 'dispatched', updated_at = ? WHERE rollout_id = ? AND wave = ?",
                 (now, rollout_id, wave),
+            )
+
+    def abort_pending_targets(self, rollout_id: int) -> None:
+        now = utc_now_iso()
+        with self._conn() as conn:
+            conn.execute(
+                "UPDATE rollout_targets SET status = 'aborted', updated_at = ? WHERE rollout_id = ? AND status IN ('pending', 'dispatched')",
+                (now, rollout_id),
             )

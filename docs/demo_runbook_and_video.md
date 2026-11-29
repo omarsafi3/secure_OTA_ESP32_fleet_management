@@ -30,8 +30,8 @@
 1. **Inventaire temps réel (T+0:00) :** Montrer les 3 ESP32-S3 en ligne (`v1.0.0`, `ota_0`, LED verte allumée sur chaque carte).
 2. **Déploiement progressif Canary (T+0:45) :** Publier `v1.1.0`, cliquer **Lancer Canary (10 %)** → seul `esp32s3-01` bascule en `ota_1` (`v1.1.0`), LED bleue+verte pendant le transfert puis LED verte ; cliquer **Promouvoir à 100 %** → les 2 autres basculent à leur tour.
 3. **Test d'attaque — Firmware altéré / non signé (T+2:15) :** Déclencher `unsigned` puis `tampered` → **LED rouge** sur la carte cible + alerte `SECURITY_REJECT_SIGNATURE` dans le journal, version inchangée.
-4. **Coupure pendant l'OTA (T+3:15) :** Débrancher le câble USB-C de `esp32s3-02` en plein transfert → rebrancher → la carte redémarre intacte sur `v1.1.0` (LED verte).
-5. **Rollback automatique (T+4:00) :** Lancer un Canary avec `v1.2.0-faulty` → `esp32s3-01` annule la mise à jour (**LED rouge+bleue** = rollback), revient sur `v1.1.0` (LED verte), et le serveur passe en **`ARRÊT AUTO (Rollback)`** protégeant les 2 autres cartes.
+4. **Coupure réseau pendant l'OTA (T+3:15) :** Déclencher `Coupure 45 %` sur `esp32s3-02` → la carte interrompt le transfert (`OTA_ABORTED_NETWORK`) et reste intacte sur `v1.1.0` (LED verte).
+5. **Rollback automatique (T+4:00) :** Lancer un Canary avec `v1.2.0-faulty` (ou maintenir `BOOT` `GPIO0` au redémarrage) → `esp32s3-01` annule la mise à jour (**LED rouge+bleue** = rollback), revient sur `v1.1.0` (LED verte), et le serveur passe en **`ARRÊT AUTO (Rollback)`** protégeant les 2 autres cartes.
 
 ## 4. Storyboard vidéo (2 min 45 s)
 
@@ -40,7 +40,7 @@
 | `0:00 – 0:25` | Plan large des 3 ESP32-S3 avec LEDs vertes + écran dashboard | Présentation du Projet 11 (ISIMS), problématique des 10 000 objets sans briquage. |
 | `0:25 – 0:55` | Capture écran GitHub Actions + terminal signature | Commit/tag -> compilation `espressif/idf`, signature RSA-3072 et publication artifact. |
 | `0:55 – 1:35` | Split-screen Dashboard + 3 cartes (LEDs bleue+verte → verte seule) | Déploiement Canary 10 % sur `esp32s3-01`, validation santé puis promotion à 100 %. |
-| `1:35 – 2:10` | Gros plan moniteur série + LED rouge clignotante | Attaque firmware non signé / altéré (rejet RSA-3072) + coupure câble USB mid-OTA sans briquage. |
+| `1:35 – 2:10` | Gros plan moniteur série + LED rouge | Attaque firmware non signé / altéré (rejet RSA-3072) + coupure flux HTTPS à 45 % sans briquage. |
 | `2:10 – 2:45` | Canary `v1.2.0-faulty` + LED rouge+bleue + bannière rouge `halted_rollback` | Auto-rollback matériel sur `esp32s3-01`, les 2 autres cartes restent protégées en `v1.1.0`. |
 
 ## 5. Checklist des photos à inclure dans le dossier de rendu

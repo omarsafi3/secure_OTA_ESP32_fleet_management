@@ -1,5 +1,7 @@
 #include "hardware_ui.h"
 
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
 #include "driver/gpio.h"
 #include "driver/temperature_sensor.h"
 #include "esp_log.h"
@@ -8,6 +10,7 @@
 static const char *TAG = "hardware_ui";
 
 static temperature_sensor_handle_t s_temp_sensor = NULL;
+static led_state_t s_led_state = LED_BOOTING;
 
 /* ---------- 3 LEDs discrètes (Rouge, Bleu, Vert) ---------- */
 
@@ -50,6 +53,7 @@ void hardware_set_led(led_state_t state) {
      *   LED_SECURITY_ALERT  → Rouge seul        (attaque rejetée)
      *   LED_ROLLBACK        → Rouge + Bleu      (rollback automatique)
      */
+    s_led_state = state;
     leds_off();
     switch (state) {
         case LED_BOOTING:
@@ -69,6 +73,30 @@ void hardware_set_led(led_state_t state) {
             gpio_set_level(CONFIG_FLEET_LED_RED_GPIO, 1);
             gpio_set_level(CONFIG_FLEET_LED_BLUE_GPIO, 1);
             break;
+    }
+}
+
+void hardware_blink_security_alert(uint32_t duration_ms) {
+    s_led_state = LED_SECURITY_ALERT;
+    leds_off();
+    const uint32_t half_ms = 250;
+    for (uint32_t elapsed = 0; elapsed < duration_ms; elapsed += half_ms * 2) {
+        gpio_set_level(CONFIG_FLEET_LED_RED_GPIO, 1);
+        vTaskDelay(pdMS_TO_TICKS(half_ms));
+        gpio_set_level(CONFIG_FLEET_LED_RED_GPIO, 0);
+        vTaskDelay(pdMS_TO_TICKS(half_ms));
+    }
+    hardware_set_led(LED_HEALTHY);
+}
+
+const char *hardware_get_led_state(void) {
+    switch (s_led_state) {
+        case LED_BOOTING:        return "booting";
+        case LED_HEALTHY:        return "healthy";
+        case LED_OTA_PROGRESS:   return "ota_progress";
+        case LED_SECURITY_ALERT: return "security_alert";
+        case LED_ROLLBACK:       return "rollback";
+        default:                 return "off";
     }
 }
 

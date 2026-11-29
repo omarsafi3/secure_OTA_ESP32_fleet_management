@@ -2,12 +2,17 @@
 
 from __future__ import annotations
 
+import os
 import sys
+import tempfile
 from pathlib import Path
 
 from fastapi.testclient import TestClient
 
 ROOT = Path(__file__).resolve().parent.parent
+_import_tmp = Path(tempfile.mkdtemp(prefix="ota_test_import_"))
+os.environ.setdefault("FLEET_DB_PATH", str(_import_tmp / "import.db"))
+os.environ.setdefault("FLEET_RELEASES_DIR", str(_import_tmp / "releases"))
 sys.path.insert(0, str(ROOT / "scripts"))
 sys.path.insert(0, str(ROOT / "fleet-server"))
 
@@ -65,3 +70,13 @@ def test_api_auth_upload_and_rollout(tmp_path: Path):
         r = client.post("/api/rollouts", headers=API_HEADERS, json={"version": "1.1.0", "canary_percent": 10})
         assert r.status_code == 200
         assert len(dispatched) == 1 and dispatched[0][0] == "esp32s3-01"
+        rid = r.json()["id"]
+        assert f"rollout_id={rid}" in dispatched[0][1]["url"]
+        assert client.get(f"/api/firmwares/1.1.0/binary?rollout_id={rid}").status_code == 200
+
+        # Interrompre le déploiement bloque immédiatement le téléchargement binaire
+        aborted = client.post(f"/api/rollouts/{rid}/abort", headers=API_HEADERS)
+        assert aborted.status_code == 200
+        assert aborted.json()["state"] == "aborted"
+        assert aborted.json()["targets"][0]["status"] == "aborted"
+        assert client.get(f"/api/firmwares/1.1.0/binary?rollout_id={rid}").status_code == 409

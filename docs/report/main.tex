@@ -114,7 +114,7 @@ L'ESP32-S3 N8R2 dispose de 8 Mo de mémoire Flash QIO et de 2 Mo de PSRAM Quad. 
 \end{itemize}
 
 \subsection{Rollback automatique (\texttt{PENDING\_VERIFY})}
-Avec \path{CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y}, toute nouvelle partition démarrée après OTA entre dans l'état transitoire \texttt{PENDING\_VERIFY}. Si le firmware échoue à établir la connexion Wi-Fi/MQTT TLS dans le délai imparti, détecte un seuil mémoire critique ou déclenche une anomalie (ou si l'opérateur maintient le bouton \texttt{BOOT GPIO0}), il appelle \path{esp_ota_mark_app_invalid_rollback_and_reboot()}. En cas de crash matériel ou coupure avant validation, le bootloader détecte au redémarrage suivant que l'image n'a pas été marquée \texttt{VALID} et bascule automatiquement sur la partition précédente.
+Avec \path{CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y}, toute nouvelle partition démarrée après OTA entre dans l'état transitoire \texttt{PENDING\_VERIFY}. Si le firmware échoue à établir la connexion Wi-Fi/MQTT TLS dans le délai imparti, détecte un seuil mémoire critique ou déclenche une anomalie, il appelle \path{esp_ota_mark_app_invalid_rollback_and_reboot()}. En cas de crash matériel ou coupure avant validation, le bootloader détecte au redémarrage suivant que l'image n'a pas été marquée \texttt{VALID} et bascule automatiquement sur la partition précédente.
 
 \section{Architecture du système et choix de conception justifiés}
 
@@ -142,7 +142,7 @@ Avec \path{CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y}, toute nouvelle partition d�
 \end{table}
 
 \subsection{Matériel retenu (BOM 3+1 cartes)}
-La flotte est composée de \textbf{3 cartes ESP32-S3-DevKitC-1 N8R2} (1 nœud Canary + 2 nœuds Production), complétées d'une \textbf{4\textsuperscript{e} carte de sécurité} destinée à valider la programmation des eFuses, de câbles USB-C DATA et d'un hub USB alimenté. Les périphériques intégrés (LED RGB \texttt{GPIO48}, bouton \texttt{BOOT GPIO0} et capteur thermique interne du SoC) permettent une démonstration complète sans câblage fragile.
+La flotte est composée de \textbf{3 cartes ESP32-S3-DevKitC-1 N8R2} (1 nœud Canary + 2 nœuds Production), complétées d'une \textbf{4\textsuperscript{e} carte de sécurité} destinée à valider la programmation des eFuses, de câbles USB-C DATA et d'une breadboard unique regroupant les 3 LEDs d'état par carte (\texttt{GPIO4/5/6} avec résistances 220~$\Omega$) ainsi que le capteur thermique interne du SoC.
 
 \section{Étapes de réalisation}
 
@@ -196,7 +196,7 @@ L'analyse suivante synthétise les menaces modélisées selon l'approche STRIDE 
         Injection firmware non signé & Compromission serveur/MQTT envoyant un binaire sans signature & Rejet immédiat côté ESP32 avant téléchargement (\texttt{SECURITY\_REJECT\_UNSIGNED}) & Scénario 2 : PASS & Aucune si Secure Boot v2 actif \\
         Altération binaire (MITM / stockage) & Modification d'un octet dans l'image \texttt{.bin} & Contrôle SHA-256 + vérification RSA-3072 (\texttt{mbedtls\_pk\_verify}) + Secure Boot v2 & Scénario 3 : PASS & Clé privée CI à protéger par HSM/Secrets \\
         Écoute ou usurpation réseau & Sniffing Wi-Fi ou faux serveur OTA & Chiffrement TLS (MQTT 8883 + HTTPS 8443) avec vérification CA embarquée & Config + tests live : PASS & Pas de mTLS par certificat client individuel \\
-        Coupure alimentation / réseau mid-OTA & Débranchement ou perte Wi-Fi à 45 \% de transfert & Écriture exclusive sur partition inactive + contrôle taille exacte avant bascule & Scénario 4 : PASS & Nécessite 2× la taille d'une app en Flash \\
+        Coupure réseau mid-OTA & Interruption du flux HTTPS à 45 \% de transfert & Écriture exclusive sur partition inactive + contrôle taille exacte avant bascule & Scénario 4 : PASS & Nécessite 2× la taille d'une app en Flash \\
         Firmware buggé (briquage silencieux) & Image signée valide qui plante ou perd le réseau & Phase \texttt{PENDING\_VERIFY} + rollback auto + arrêt Canary (\texttt{halted\_rollback}) & Scénario 5 : PASS & Bogue apparaissant après validation nécessite nouvelle OTA \\
         Rétrogradation (\textit{Downgrade}) & Réinjection d'une ancienne version vulnérable signée & Contrôle SemVer strict côté firmware + option anti-rollback eFuse en prod & Scénario 6 : PASS & Version SemVer doit être incrémentée \\
         \bottomrule

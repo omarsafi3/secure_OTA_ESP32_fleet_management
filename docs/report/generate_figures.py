@@ -60,7 +60,7 @@ def gen_architecture():
 
     # ESP32 Fleet
     draw_box(ax, 0.72, 0.64, 0.25, 0.20, "ESP32-S3 #1 (Canary 10%)", "Secure Boot v2 + A/B Rollback\nVérif. SHA-256 & RSA-3072", facecolor="#064e3b", edgecolor="#10b981")
-    draw_box(ax, 0.72, 0.37, 0.25, 0.20, "ESP32-S3 #2 (Production)", "Slot actif ota_0 / ota_1\nLED RGB GPIO48 + Bouton BOOT", facecolor="#1e293b", edgecolor="#0ea5e9")
+    draw_box(ax, 0.72, 0.37, 0.25, 0.20, "ESP32-S3 #2 (Production)", "Slot actif ota_0 / ota_1\n3 LEDs (GPIO4/5/6)", facecolor="#1e293b", edgecolor="#0ea5e9")
     draw_box(ax, 0.72, 0.10, 0.25, 0.20, "ESP32-S3 #3 (Production)", "Auto-test santé & Télémétrie\nHotspot Wi-Fi WPA2", facecolor="#1e293b", edgecolor="#0ea5e9")
 
     draw_arrow(ax, 0.28, 0.69, 0.36, 0.69, ".bin + sig RSA", "#0284c7")

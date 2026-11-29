@@ -21,14 +21,12 @@ services:
       - mosquitto
     ports:
       - "${FLEET_HTTPS_PORT:-8443}:8443"
+    env_file:
+      - path: ../.env
+        required: false
     environment:
-      - FLEET_HOST=${FLEET_HOST:-127.0.0.1}
-      - FLEET_HTTPS_PORT=${FLEET_HTTPS_PORT:-8443}
       - MQTT_HOST=mosquitto
       - MQTT_TLS_PORT=8883
-      - MQTT_SERVER_USER=${MQTT_SERVER_USER:-fleet_server}
-      - MQTT_SERVER_PASS=${MQTT_SERVER_PASS:-iot_ota_server_2026}
-      - FLEET_API_KEY=${FLEET_API_KEY:-isims-ota-admin-key-2026}
       - FLEET_DB_PATH=/app/data/fleet.db
       - FLEET_RELEASES_DIR=/app/data/releases
       - FLEET_CA_CERT=/app/tlscerts/ca.crt

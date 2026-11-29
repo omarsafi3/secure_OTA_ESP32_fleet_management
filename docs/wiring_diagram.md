@@ -2,24 +2,24 @@
 
 ## 1. Vue d'ensemble (3 cartes, sans Hub USB)
 
-Les 3 cartes ESP32-S3-DevKitC-1 N8R2 sont connectées **directement** aux ports USB du PC via des **câbles USB-C DATA** (sans Hub USB alimenté). Chaque carte dispose de **3 LEDs externes** (rouge, bleue, verte) pour l'indication visuelle de l'état OTA.
+Les 3 cartes ESP32-S3-DevKitC-1 N8R2 sont connectées **directement** aux ports USB du PC via des **câbles USB-C DATA** (sans Hub USB alimenté). Chaque carte dispose de **3 LEDs externes** (rouge, bleue, verte) câblées sur **une seule breadboard** partagée pour l'indication visuelle de l'état OTA.
 
 ```text
   [PC Portable / Hotspot Wi-Fi + Fleet Server Docker]
           │
-          ├── USB-C DATA ──► [ESP32-S3 #1 : Canary]  ── 3 LEDs (R/B/V)
-          │
-          ├── USB-C DATA ──► [ESP32-S3 #2 : Prod 1]  ── 3 LEDs (R/B/V)
-          │
-          └── USB-C DATA ──► [ESP32-S3 #3 : Prod 2]  ── 3 LEDs (R/B/V)
+          ├── USB-C DATA ──► [ESP32-S3 #1 : Canary]  ── 3 LEDs (R/B/V) ─┐
+          │                                                              ├── [1 Breadboard partagée]
+          ├── USB-C DATA ──► [ESP32-S3 #2 : Prod 1]  ── 3 LEDs (R/B/V) ─┤
+          │                                                              │
+          └── USB-C DATA ──► [ESP32-S3 #3 : Prod 2]  ── 3 LEDs (R/B/V) ─┘
 ```
 
-## 2. Câblage des 3 LEDs par carte (Breadboard)
+## 2. Câblage des 3 LEDs par carte (1 Breadboard partagée)
 
-Chaque carte ESP32-S3 N8R2 est câblée de la même manière :
+Chaque carte ESP32-S3 N8R2 est câblée de la même manière sur la breadboard unique :
 
 ```text
-ESP32-S3 N8R2                     Breadboard
+ESP32-S3 N8R2                     Breadboard unique
   GPIO4  ────► (+) LED Rouge (-) ────[ 220 Ω ]────┐
   GPIO5  ────► (+) LED Bleue (-) ────[ 220 Ω ]────┼──► GND
   GPIO6  ────► (+) LED Verte (-) ────[ 220 Ω ]────┘
@@ -31,9 +31,9 @@ ESP32-S3 N8R2                     Breadboard
 
 | Broche ESP32-S3 | Direction | Composant | Fonction firmware |
 |---|---|---|---|
-| **`GPIO4`** | Sortie | LED Rouge + 220 Ω → GND | Attaque rejetée (`LED_SECURITY_ALERT`) / Rollback (`LED_ROLLBACK`) |
-| **`GPIO5`** | Sortie | LED Bleue + 220 Ω → GND | Démarrage (`LED_BOOTING`) / OTA en cours (`LED_OTA_PROGRESS`) / Rollback (`LED_ROLLBACK`) |
-| **`GPIO6`** | Sortie | LED Verte + 220 Ω → GND | Sain (`LED_HEALTHY`) / OTA en cours (`LED_OTA_PROGRESS`) |
+| **`GPIO4`** | Sortie | LED Rouge → 220 Ω → GND | Attaque rejetée (`LED_SECURITY_ALERT`) / Rollback (`LED_ROLLBACK`) |
+| **`GPIO5`** | Sortie | LED Bleue → 220 Ω → GND | Démarrage (`LED_BOOTING`) / OTA en cours (`LED_OTA_PROGRESS`) / Rollback (`LED_ROLLBACK`) |
+| **`GPIO6`** | Sortie | LED Verte → 220 Ω → GND | Sain (`LED_HEALTHY`) / OTA en cours (`LED_OTA_PROGRESS`) |
 | **USB-C** | — | Câble DATA vers PC | Alimentation 5 V + Console série (115200 bps) |
 
 ## 4. Code couleur visuel des LEDs

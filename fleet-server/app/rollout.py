@@ -11,10 +11,27 @@ PublishOTAFn = Callable[[str, dict[str, Any]], None]
 
 HALT_EVENTS = {
     "OTA_ROLLBACK",
+    "OTA_ABORTED_NETWORK",
+    "OTA_FAILED",
     "SECURITY_REJECT_SIGNATURE",
     "SECURITY_REJECT_UNSIGNED",
     "SECURITY_REJECT_HASH",
     "SECURITY_REJECT_DOWNGRADE",
+}
+
+EVENT_TO_LED = {
+    "OTA_STARTED": "ota_progress",
+    "OTA_VERIFIED": "ota_progress",
+    "OTA_APPLIED": "booting",
+    "OTA_VALIDATED": "healthy",
+    "OTA_ABORTED_NETWORK": "healthy",
+    "OTA_FAILED": "healthy",
+    "OTA_ROLLBACK": "rollback",
+    "SECURITY_REJECT_UNSIGNED": "security_alert",
+    "SECURITY_REJECT_DOWNGRADE": "security_alert",
+    "SECURITY_REJECT_INSECURE_URL": "security_alert",
+    "SECURITY_REJECT_HASH": "security_alert",
+    "SECURITY_REJECT_SIGNATURE": "security_alert",
 }
 
 
@@ -35,7 +52,7 @@ def select_canary_devices(devices: list[dict[str, Any]], canary_percent: int) ->
 def _build_ota_payload(fw: dict[str, Any], base_url: str, rollout_id: int) -> dict[str, Any]:
     return {
         "version": fw["version"],
-        "url": f"{base_url.rstrip('/')}/api/firmwares/{fw['version']}/binary",
+        "url": f"{base_url.rstrip('/')}/api/firmwares/{fw['version']}/binary?rollout_id={rollout_id}",
         "sha256": fw["sha256"],
         "signature": fw["signature"],
         "size": fw["size"],
@@ -119,11 +136,15 @@ def promote_rollout(
     return db.get_rollout(rollout_id)  # type: ignore[return-value]
 
 
-def abort_rollout(db: FleetDB, rollout_id: int) -> dict[str, Any]:
+def abort_rollout(db: FleetDB, rollout_id: int, publish_ota: PublishOTAFn | None = None) -> dict[str, Any]:
     rollout = db.get_rollout(rollout_id)
     if not rollout:
         raise ValueError("Déploiement introuvable")
     db.update_rollout_state(rollout_id, "aborted")
+    db.abort_pending_targets(rollout_id)
+    if publish_ota:
+        for t in rollout["targets"]:
+            publish_ota(t["device_id"], {"action": "abort", "rollout_id": rollout_id})
     db.insert_event(
         device_id="fleet-server",
         event_type="ROLLOUT_ABORTED",
@@ -161,14 +182,17 @@ def handle_device_event(
         detail=detail,
         rollout_id=effective_rid,
     )
+    if event_type in EVENT_TO_LED:
+        db.set_device_led_state(device_id, EVENT_TO_LED[event_type])
 
     if not rollout:
         return
 
     rid = rollout["id"]
     if event_type in HALT_EVENTS and rollout["state"] in ("canary_in_progress", "canary_passed", "rolling_out_all"):
-        target_status = "rolled_back" if event_type == "OTA_ROLLBACK" else "rejected"
+        target_status = "rolled_back" if event_type in ("OTA_ROLLBACK", "OTA_ABORTED_NETWORK", "OTA_FAILED") else "rejected"
         db.update_target_status(rid, device_id, target_status)
+        db.abort_pending_targets(rid)
         db.update_rollout_state(rid, "halted_rollback")
         db.insert_event(
             device_id="fleet-server",
