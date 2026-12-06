@@ -5,7 +5,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 CERTS_DIR="$ROOT/certs"
 EXTRA_HOST="${1:-}"
 
-mkdir -p "$CERTS_DIR" "$ROOT/firmware/certs" "$ROOT/simulation/certs" "$ROOT/fleet-server/mosquitto"
+mkdir -p "$CERTS_DIR" "$ROOT/firmware/certs" "$ROOT/fleet-server/mosquitto"
 
 if [[ ! -f "$CERTS_DIR/ca.key" || ! -f "$CERTS_DIR/ca.crt" ]]; then
   echo "[PKI] Génération de l'autorité de certification (Root CA)..."
@@ -44,7 +44,6 @@ openssl x509 -req -in "$CERTS_DIR/server.csr" \
 rm -f "$CERTS_DIR/server.csr"
 
 cp "$CERTS_DIR/ca.crt" "$ROOT/firmware/certs/ca_cert.pem"
-cp "$CERTS_DIR/ca.crt" "$ROOT/simulation/certs/ca_cert.pem"
 
 # Charger .env si présent, sinon valeurs par défaut
 DEVICE_USER="${MQTT_DEVICE_USER:-esp32_fleet}"

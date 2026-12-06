@@ -22,12 +22,11 @@ jobs:
           pip install pytest httpx
       - name: Générer clés de test éphémères et exécuter pytest
         run: |
-          mkdir -p keys certs firmware/certs fleet-server/certs simulation/certs
+          mkdir -p keys certs firmware/certs fleet-server/certs
           openssl genrsa -out keys/secure_boot_signing_key.pem 3072
           openssl rsa -in keys/secure_boot_signing_key.pem -pubout -out keys/fw_sign_pub.pem
           cp keys/fw_sign_pub.pem firmware/certs/fw_sign_pub.pem
           cp keys/fw_sign_pub.pem fleet-server/certs/fw_sign_pub.pem
-          cp keys/fw_sign_pub.pem simulation/certs/fw_sign_pub.pem
           pytest tests/ -v
 
   firmware-build-and-sign:

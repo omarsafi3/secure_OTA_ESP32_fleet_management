@@ -49,10 +49,9 @@ L'interface web (`fleet-server/static/`) adopte une ergonomie inspirée d'Apple 
 | Couche | Technologies | Rôle |
 |---|---|---|
 | **CI/CD** | GitHub Actions, `espressif/idf:v5.3.2`, `espsecure.py`, `sign_firmware.py` | Compilation, tests `pytest`, double signature RSA-3072, publication Release |
-| **Serveur de flotte** | FastAPI, Uvicorn HTTPS (`:8443`), SQLite WAL, Vanilla HTML/CSS/JS | Catalogue signé, API REST (`X-API-Key`), orchestration Canary, dashboard temps réel |
-| **Messagerie** | Eclipse Mosquitto 2 (`:8883`, TLS 1.2+, auth par mot de passe, LWT) | Télémétrie santé, événements sécurité, dispatch des commandes OTA |
+| **Serveur de flotte** | FastAPI, Uvicorn HTTPS (`:8443`), SQLite WAL, Three.js WebGL | Catalogue signé, API REST (`X-API-Key`), orchestration Canary, dashboard & jumeau 3D temps réel |
+| **Messagerie** | Eclipse Mosquitto 2 (`:8883`, TLS 1.2+, auth par mot de passe, LWT) | Télémétrie santé, événements sécurité, dispatch des commandes OTA & abort |
 | **Objets (Flotte)** | 3× ESP32-S3 N8R2 (`ESP-IDF v5.3.2`, `mbedTLS 3.x`), 3 LEDs (R/B/V) par carte | Vérification HTTPS CA + SHA-256 + RSA-3072, flash A/B, auto-test & rollback, indication visuelle par LEDs discrètes |
-| **Simulation** | `VirtualESP32S3` (`paho-mqtt`, `httpx`, `cryptography`, `rich`) | Émulation strictement découplée via MQTT TLS & HTTPS + partitions sur disque |
 
 ---
 
@@ -95,17 +94,17 @@ L'interface web (`fleet-server/static/`) adopte une ergonomie inspirée d'Apple 
   <img src="docs/report/figures/fig_test_results.png" alt="Résultats mesurés des 6 scénarios" width="88%"/>
 </div>
 
-- **Tests unitaires & intégration (`pytest tests/ -v`) :** **9/9 PASS** (signature RSA-3072, altération 1 bit, mauvaise clé, SemVer, sélection Canary, arrêt auto sur rollback, préservation flag Canary après LWT, authentification `X-API-Key`).
-- **Campagne bout en bout contre serveur Docker + 3 ESP32-S3 virtuels ([attack_results.json](tests/security/attack_results.json)) :**
+- **Tests unitaires & intégration (`pytest tests/ -v`) :** **11/11 PASS** (signature RSA-3072, altération 1 bit, mauvaise clé, SemVer, sélection Canary, arrêt auto sur rollback et coupure réseau, cycle LED temps réel, préservation flag Canary après LWT, authentification `X-API-Key`).
+- **Validation matérielle bout en bout sur la flotte physique (3× ESP32-S3 N8R2) :**
 
-| # | Scénario testé | Durée | Statut | Preuve observée |
-|---|---|---:|:---:|---|
-| 1 | Déploiement Canary 10 % puis Promotion 100 % (`v1.0.0 → v1.1.0`) | 1.43 s | **PASS** | 3/3 ESP32-S3 basculés sur `ota_1 v1.1.0` |
-| 2 | Injection d'un firmware non signé | 0.43 s | **PASS** | Rejet pré-téléchargement (`SECURITY_REJECT_UNSIGNED`) |
-| 3 | Altération binaire (1 octet modifié) | 0.43 s | **PASS** | Signature RSA-3072 rejetée (`SECURITY_REJECT_SIGNATURE`) |
-| 4 | Coupure réseau/alimentation à 45 % du transfert HTTPS | 0.43 s | **PASS** | `OTA_ABORTED_NETWORK` — partition active intacte, 0 briquage |
-| 5 | Firmware défectueux signé (`v1.2.0-faulty`) | 0.52 s | **PASS** | Rollback auto sur `esp32s3-01` + `halted_rollback` (flotte prod intacte) |
-| 6 | Tentative de rétrogradation (`v1.1.0 → v1.0.0`) | 0.43 s | **PASS** | Bloqué par anti-downgrade SemVer (`SECURITY_REJECT_DOWNGRADE`) |
+| # | Scénario testé sur matériel réel | Résultat | Preuve observée |
+|---|---|---:|---|
+| 1 | Déploiement Canary 10 % puis Promotion 100 % (`v1.32.0 → v1.33.0`) | **PASS** | 3/3 ESP32-S3 basculés et validés (`OTA_VALIDATED`, LED Verte) |
+| 2 | Injection d'un firmware non signé (`unsigned`) | **PASS** | Rejet pré-téléchargement (`SECURITY_REJECT_UNSIGNED`, alerte Rouge 5 s) |
+| 3 | Altération binaire (1 octet modifié, `tampered`) | **PASS** | Signature RSA-3072 rejetée (`SECURITY_REJECT_SIGNATURE`, alerte Rouge 5 s) |
+| 4 | Coupure réseau à 45 % / Arrêt d'urgence MQTT | **PASS** | `OTA_ABORTED_NETWORK` — partition active intacte, 0 briquage |
+| 5 | Firmware défectueux signé (`v1.34.0-faulty`) | **PASS** | Rollback auto sur `esp32s3-ce12ec` (Magenta) + `halted_rollback` (`HTTP 409`) |
+| 6 | Tentative de rétrogradation (`v1.33.0 → v1.0.0`) | **PASS** | Bloqué par anti-downgrade SemVer (`SECURITY_REJECT_DOWNGRADE`, Rouge 5 s) |
 
 ---
 
@@ -165,7 +164,7 @@ cp .env.example .env
 ./scripts/gen_certs.sh
 
 python3 -m venv .venv
-.venv/bin/pip install -r fleet-server/requirements.txt -r simulation/requirements.txt pytest pyyaml
+.venv/bin/pip install -r fleet-server/requirements.txt pytest pyyaml
 ```
 
 ### 2. Compiler & signer les firmwares ESP32-S3 via Docker
@@ -184,17 +183,14 @@ cd fleet-server && docker compose up -d --build
 
 Ouvrir **`https://127.0.0.1:8443`** dans le navigateur (accepter le certificat CA local [certs/ca.crt](certs/ca.crt) ; clé API par défaut : `isims-ota-admin-key-2026`).
 
-### 4. Lancer la simulation séparée & la suite d'attaques
+### 4. Exécuter les tests automatisés & la validation matérielle
 
 ```bash
-# Terminal 1 : 3 ESP32-S3 virtuels indépendants
-.venv/bin/python simulation/run_fleet.py --count 3 --clean
-
-# Terminal 2 : Scénarios automatisés (Canary + attaques + coupure + rollback)
-.venv/bin/python simulation/attack_demo.py
-
-# Tests unitaires et API
+# Tests unitaires et API (11/11)
 .venv/bin/pytest tests/ -v
+
+# Campagne matérielle sur la flotte connectée (3× ESP32-S3 N8R2)
+.venv/bin/python tests/hardware/run_hardware_tests.py
 ```
 
 ### 5. Flasher les cartes physiques ESP32-S3 N8R2
@@ -236,10 +232,9 @@ Le workflow [.github/workflows/firmware-ci-cd.yml](.github/workflows/firmware-ci
 ├── fleet-server/                          # Serveur de gestion de flotte (Docker Compose)
 │   ├── app/                               # FastAPI, SQLite WAL, pont MQTT TLS, moteur Canary
 │   ├── mosquitto/                         # Configuration broker TLS (:8883)
-│   └── static/                            # Dashboard Web Apple-Design (HTML/CSS/JS vanilla)
-├── simulation/                            # Flotte virtuelle séparée (VirtualESP32S3 + démo)
+│   └── static/                            # Dashboard Web & Jumeau Numérique 3D (Three.js)
 ├── scripts/                               # PKI, clés RSA-3072, signature, build Docker, flash USB
-├── tests/                                 # Suite pytest + scénarios sécurité & robustesse
+├── tests/                                 # Suite pytest (11/11) + campagne matérielle ESP32-S3
 └── docs/                                  # Rapport PDF, slides PPTX, schémas, BOM, runbook vidéo
 ```
 
