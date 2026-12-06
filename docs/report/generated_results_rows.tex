@@ -1,12 +1,12 @@
-1 & Déploiement Canary 10\% puis Promotion 100\% (v1.0.0 $\rightarrow$ v1.1.0) & 1.43 s & \textbf{PASS} & 3/3 ESP32-S3 passés sur ota\_1 v1.1.0 \\
+1 & Canary 10\% $\rightarrow$ 100\% (v1.32 $\rightarrow$ v1.33) & 28.80 s & \textbf{PASS} & 28.8 s Canary (esp32s3-ce12ec) ; 29.7 s Prod 2/2 ; 3/3 ESP32-S3 sur v1.33.0 \\
 \hline
-2 & Injection de firmware non signé & 0.43 s & \textbf{PASS} & Firmware non signé rejeté avant téléchargement \\
+2 & Firmware signé défaillant (v1.34-faulty) & 27.50 s & \textbf{PASS} & OTA\_ROLLBACK sur esp32s3-ce12ec, LEDs Rouge+Bleue, halted\_\allowbreak rollback (HTTP 409) \\
 \hline
-3 & Altération binaire (1 octet modifié, signature RSA-3072 invalide) & 0.43 s & \textbf{PASS} & Signature RSA-3072 invalide (binaire non authentique) \\
+3 & Altération binaire 1 octet (tampered) & 16.80 s & \textbf{PASS} & SECURITY\_REJECT\_SIGNATURE avant bascule, 0 reboot, LED Rouge 5 s \\
 \hline
-4 & Coupure à 45\% du téléchargement OTA (aucun briquage) & 0.43 s & \textbf{PASS} & Coupure flux HTTPS (RemoteProtocolError), partition active intacte \\
+4 & Coupure réseau 45\% / Arrêt urgence MQTT & 0.30 s & \textbf{PASS} & OTA\_ABORTED\_NETWORK, partition active intacte, 0 briquage \\
 \hline
-5 & Firmware signé défaillant v1.2.0 $\rightarrow$ Rollback auto \& Arrêt Canary & 0.52 s & \textbf{PASS} & Rollback \#1 sur esp32s3-01; état=halted\_\allowbreak rollback; flotte prod intacte \\
+5 & Injection firmware non signé (unsigned) & 0.20 s & \textbf{PASS} & SECURITY\_REJECT\_UNSIGNED pré-OTA, LED Rouge clignotante 5 s \\
 \hline
-6 & Tentative de rétrogradation (Anti-Rollback SemVer v1.1.0 $\rightarrow$ v1.0.0) & 0.43 s & \textbf{PASS} & Tentative de rétrogradation (anti-rollback SemVer) \\
+6 & Rétrogradation SemVer (downgrade v1.0.0) & 0.20 s & \textbf{PASS} & SECURITY\_REJECT\_DOWNGRADE pré-OTA, LED Rouge clignotante 5 s \\
 \hline
