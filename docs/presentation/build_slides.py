@@ -14,7 +14,6 @@ from pptx.util import Inches, Pt
 
 ROOT = Path(__file__).resolve().parent.parent.parent
 ASSETS_DIR = Path(__file__).resolve().parent / "assets"
-DOCS_ASSETS = ROOT / "docs" / "assets"
 OUT_PPTX = Path(__file__).resolve().parent / "Soutenance_Projet11_OTA_Securise_ESP32S3.pptx"
 
 # Typography
@@ -63,7 +62,6 @@ SLATE_TINT = RGBColor(0xF1, 0xF5, 0xF9)
 SLATE_BORDER = RGBColor(0xCB, 0xD5, 0xE1)
 
 BLUE_LED = RGBColor(0x25, 0x63, 0xEB)
-MAGENTA_LED = RGBColor(0xC0, 0x26, 0xD3)
 
 
 def _kb(path: Path, fallback: str = "945.0 Ko") -> str:
@@ -360,7 +358,7 @@ def build() -> None:
              font_name=FONT_DISPLAY, font_pt=32.0, bold=True, color=WHITE)
 
     add_text(s1, 0.70, 2.75, 6.75, 0.55,
-             "Secure Boot v2  •  RSA-3072  •  Dual-Slot A/B  •  Canary 10 % → 100 %  •  Jumeau 3D",
+             "RSA-3072  •  MQTT TLS & HTTPS  •  Dual-Slot A/B  •  Canary 10 % → 100 %  •  Jumeau 3D",
              font_name=FONT_BODY, font_pt=13.5, bold=True, color=EMERALD_BRIGHT)
 
     # Quick Hero Stat Pills
@@ -486,7 +484,7 @@ def build() -> None:
 
     # Zone 3: 3 Physical ESP32-S3 cards
     nodes = [
-        (1.48, "esp32s3-ce12ec  •  CANARY (10 %)", "Pilote de vague • Secure Boot v2 + A/B Rollback • LEDs GPIO4/5/6", EMERALD, EMERALD_TINT, EMERALD_BORDER),
+        (1.48, "esp32s3-ce12ec  •  CANARY (10 %)", "Pilote de vague • RSA-3072 + A/B Rollback • LEDs GPIO4/5/6", EMERALD, EMERALD_TINT, EMERALD_BORDER),
         (2.94, "esp32s3-d1dd30  •  PRODUCTION #1", "Promotion post-validation Canary • Auto-test santé & télémétrie", SKY, WHITE, SKY_BORDER),
         (4.40, "esp32s3-d2e5b0  •  PRODUCTION #2", "Réseau local Hotspot WPA2 (10.42.0.1) • Capteur thermique SoC", SKY, WHITE, SKY_BORDER),
     ]
@@ -520,7 +518,7 @@ def build() -> None:
         s4, 0.65, 4.30, 6.35, 2.48,
         ["Composant matériel", "Qté", "Rôle & Câblage réel"],
         [
-            ["ESP32-S3-DevKitC-1 N8R2", "3 (+1)", "1 Canary + 2 Prod (8 Mo Flash / 2 Mo PSRAM) + 1 test eFuses"],
+            ["ESP32-S3-DevKitC-1 N8R2", "3", "1 Canary + 2 Prod (8 Mo Flash / 2 Mo PSRAM)"],
             ["Câbles USB-C DATA", "3", "Branchement direct PC sans Hub (5 V + UART 115200 bps)"],
             ["LEDs R/B/V + 220 Ω", "9 + 9", "GPIO4/5/6 → (+) LED (-) → 220 Ω → GND (1 breadboard unique)"],
             ["Capteur thermique SoC", "Intégré", "Télémétrie température °C envoyée toutes les 10 s"],
@@ -534,28 +532,31 @@ def build() -> None:
     add_text(s4, 7.49, 1.72, 4.95, 0.34, "Signalisation par 3 LEDs discrètes (GPIO4 / 5 / 6)", font_name=FONT_DISPLAY, font_pt=14.0, bold=True, color=INK)
 
     led_rows = [
-        (BLUE_LED, "Bleu seul (GPIO5)", "Démarrage Wi-Fi / MQTT TLS ou reboot PENDING_VERIFY"),
-        (EMERALD_BRIGHT, "Vert seul (GPIO6)", "Firmware validé (VALID) & nœud sain en ligne"),
-        (SKY_BRIGHT, "Bleu + Vert • Cyan", "Téléchargement HTTPS chiffré OTA en cours"),
-        (ROSE_BRIGHT, "Rouge clignotant 5 s (GPIO4)", "Attaque bloquée (non signé, altéré, downgrade) puis retour Vert"),
-        (MAGENTA_LED, "Rouge + Bleu • Magenta", "Échec auto-test applicatif → rollback matériel déclenché"),
+        ([BLUE_LED], "Bleue seule (GPIO5)", "Démarrage Wi-Fi / MQTT TLS ou reboot PENDING_VERIFY"),
+        ([EMERALD_BRIGHT], "Verte seule (GPIO6)", "Firmware validé (VALID) & carte saine en ligne"),
+        ([BLUE_LED, EMERALD_BRIGHT], "Bleue + Verte (GPIO5 + GPIO6)", "Téléchargement OTA HTTPS chiffré en cours"),
+        ([ROSE_BRIGHT], "Rouge clignotant 5 s (GPIO4)", "Attaque rejetée (non signé, altéré, downgrade) puis retour Vert"),
+        ([ROSE_BRIGHT, BLUE_LED], "Rouge + Bleue (GPIO4 + GPIO5)", "Échec auto-test applicatif → rollback matériel déclenché"),
     ]
-    for i, (dot_col, lbl, desc) in enumerate(led_rows):
+    for i, (dots, lbl, desc) in enumerate(led_rows):
         ry = 2.18 + i * 0.52
-        dot = s4.shapes.add_shape(MSO_SHAPE.OVAL, Inches(7.52), Inches(ry + 0.05), Inches(0.20), Inches(0.20))
-        dot.fill.solid()
-        dot.fill.fore_color.rgb = dot_col
-        dot.line.fill.background()
-        add_text(s4, 7.82, ry - 0.01, 4.65, 0.22, lbl, font_name=FONT_BODY, font_pt=11.0, bold=True, color=INK)
-        add_text(s4, 7.82, ry + 0.20, 4.65, 0.22, desc, font_name=FONT_BODY, font_pt=9.5, color=MUTED)
+        for di, dot_col in enumerate(dots):
+            dot = s4.shapes.add_shape(MSO_SHAPE.OVAL, Inches(7.52 + di * 0.24), Inches(ry + 0.05), Inches(0.19), Inches(0.19))
+            _no_shadow(dot)
+            dot.fill.solid()
+            dot.fill.fore_color.rgb = dot_col
+            dot.line.fill.background()
+        text_x = 7.82 + (0.24 if len(dots) > 1 else 0.0)
+        add_text(s4, text_x, ry - 0.01, 12.48 - text_x, 0.22, lbl, font_name=FONT_BODY, font_pt=11.0, bold=True, color=INK)
+        add_text(s4, text_x, ry + 0.20, 12.48 - text_x, 0.22, desc, font_name=FONT_BODY, font_pt=9.5, color=MUTED)
 
     # Right bottom: eFuse Security Box
     add_editorial_card(
         s4, 7.25, 5.12, 5.43, 1.66,
-        "Sécurité eFuses : Dev vs Release Mode",
+        "Sécurité matérielle eFuses (préparée)",
         [
-            ("Mode Dev (soutenance) :", "Secure Boot v2 + AES-XTS actifs avec UART conservé."),
-            ("Mode Release (prod) :", "verrouillage matériel irréversible documenté (4e carte)."),
+            ("Profils prêts :", "sdkconfig.defaults.secure_dev (Dev) & secure_prod (Release)."),
+            ("Choix démo :", "eFuses non brûlés sur nos 3 cartes pour garder le flash USB réversible."),
         ],
         accent=AMBER, bg=AMBER_TINT, border=AMBER_BORDER, badge_text="eF", body_pt=10.5, space_after=4.0
     )
@@ -572,12 +573,12 @@ def build() -> None:
     add_text(s5, 0.90, 1.60, 5.15, 0.34, "Cartographie mémoire Flash QIO (8 Mo)", font_name=FONT_DISPLAY, font_pt=15.0, bold=True, color=INK)
 
     mem_blocks = [
-        ("0x000000", "Bootloader Secure Boot v2 (RSA-3072)", "64 Ko", 0.52, HERO_CARD_ALT, WHITE),
-        ("0x010000", "Table de partitions + NVS Wi-Fi / MQTT", "28 Ko", 0.44, SLATE_TINT, INK),
-        ("0x017000", "otadata (Pointeur actif A/B + CRC)", "8 Ko", 0.44, AMBER_TINT, AMBER),
+        ("0x000000", "Bootloader (prêt Secure Boot v2)", "64 Ko", 0.52, HERO_CARD_ALT, WHITE),
+        ("0x010000", "Table de partitions + nvs (0x11000, 24 Ko)", "36 Ko", 0.44, SLATE_TINT, INK),
+        ("0x017000", "otadata (8 Ko) + phy_init (4 Ko) + nvs_keys (4 Ko)", "16 Ko", 0.44, AMBER_TINT, AMBER),
         ("0x020000", "ota_0 — Slot A (Actif • v1.33.0 VALID)", "2 Mo", 1.18, EMERALD_TINT, EMERALD),
         ("0x220000", "ota_1 — Slot B (Cible OTA / Rollback)", "2 Mo", 1.18, SKY_TINT, SKY),
-        ("0x420000", "nvs_keys (Chiffrement AES-XTS) & Réserve", "3.8 Mo", 0.56, SLATE_TINT, MUTED),
+        ("0x420000", "Espace Flash disponible (Flash QIO 8 Mo)", "3.8 Mo", 0.56, SLATE_TINT, MUTED),
     ]
     my = 2.08
     for addr, label, sz, bh, fill_c, txt_c in mem_blocks:
@@ -612,7 +613,7 @@ def build() -> None:
 
     add_round_rect(s5, 9.71, 5.68, 2.72, 0.90, ROSE_TINT, ROSE_BORDER, border_pt=1.2, radius=0.05)
     add_text(s5, 9.87, 5.78, 2.40, 0.24, "✕  Panne / Timeout → ROLLBACK", font_name=FONT_DISPLAY, font_pt=11.0, bold=True, color=ROSE)
-    add_text(s5, 9.87, 6.04, 2.40, 0.44, "Bascule auto vers Slot A\nLED Magenta • Arrêt Canary", font_name=FONT_BODY, font_pt=9.5, color=BODY)
+    add_text(s5, 9.87, 6.04, 2.40, 0.44, "Bascule auto vers Slot A\nLEDs Rouge + Bleue • Arrêt Canary", font_name=FONT_BODY, font_pt=9.5, color=BODY)
     add_notes(s5, "Détailler le décalage à 0x10000 pour Secure Boot v2, les deux partitions symétriques de 2 Mo et le mécanisme PENDING_VERIFY.")
 
     # =========================================================================
@@ -643,11 +644,11 @@ def build() -> None:
             "Bloque : binaire non signé, altération 1 octet, downgrade"
         ),
         (
-            8.85, "03", "Racine matérielle", AMBER, AMBER_TINT, AMBER_BORDER,
+            8.85, "03", "Racine matérielle (eFuses)", AMBER, AMBER_TINT, AMBER_BORDER,
             [
-                ("Secure Boot v2 (RSA-3072) :", "vérification matérielle du bootloader et de l'app au boot."),
-                ("Flash Encryption AES-XTS :", "chiffrement transparent des partitions applicatives & NVS."),
-                ("Partition nvs_keys :", "protection des secrets Wi-Fi / MQTT au repos."),
+                ("Secure Boot v2 (RSA-3072) :", "vérification ROM/bootloader configurée pour usine."),
+                ("Flash Encryption AES-XTS :", "chiffrement Flash & nvs_keys (Wi-Fi / MQTT)."),
+                ("Profils prêts :", "secure_dev & secure_prod (non brûlés sur nos 3 cartes démo)."),
                 ("eFuses durcis (prod) :", "désactivation UART / JTAG & anti-rollback matériel."),
             ],
             "Bloque : dump SPI physique & exécution de code non signé"
@@ -736,8 +737,8 @@ def build() -> None:
     add_text(s8, 1.08, 5.80, 5.40, 0.24, "Audit & Télémétrie SQLite WAL", font_name=FONT_DISPLAY, font_pt=11.0, bold=True, color=INK)
     add_text(s8, 1.08, 6.06, 5.40, 0.44, "Version, slot ota_0/1, temp SoC, RSSI, heap, boots/rollbacks et clé API X-API-Key.", font_name=FONT_BODY, font_pt=10.0, color=BODY)
 
-    # Right: Dashboard screenshot + caption card
-    add_picture_fit(s8, DOCS_ASSETS / "dashboard_light.png", 7.12, 1.42, 5.56, 3.65, bezel_fill=WHITE, bezel_border=HAIRLINE, pad=0.08)
+    # Right: Real hardware Canary dashboard screenshot + caption card
+    add_picture_fit(s8, ASSETS_DIR / "dashboard_canary_real.png", 7.12, 1.42, 5.56, 3.65, bezel_fill=WHITE, bezel_border=HAIRLINE, pad=0.08)
     add_editorial_card(
         s8, 7.12, 5.24, 5.56, 1.54,
         "Interface de supervision & tests ciblés",
@@ -757,14 +758,14 @@ def build() -> None:
 
     # Top: Real synchronized rollback split showcase
     add_picture_fit(s9, ASSETS_DIR / "sync_rollback_split.png", 0.65, 1.40, 12.03, 3.30, bezel_fill=HERO_CARD, bezel_border=HERO_BORDER, pad=0.08)
-    add_pill(s9, 0.85, 4.30, 5.80, 0.28, "Capturé en temps réel : rollback Magenta synchronisé sur le Jumeau 3D et le banc physique", HERO_BG, WHITE, border_color=HERO_BORDER, font_pt=8.5)
+    add_pill(s9, 0.85, 4.30, 6.10, 0.28, "Capturé en temps réel : rollback (LEDs Rouge + Bleue) synchronisé sur le Jumeau 3D et le banc physique", HERO_BG, WHITE, border_color=HERO_BORDER, font_pt=8.5)
 
     add_editorial_card(
         s9, 0.65, 4.84, 5.85, 1.98,
         "Jumeau Numérique 3D (Three.js WebGL)",
         [
             ("Modèles CAD réels :", "cartes YD-ESP32-S3 (.glb) et LEDs 5 mm auto-hébergées."),
-            ("Miroir fidèle GPIO4/5/6 :", "clignotement rouge 250 ms, cyan OTA, magenta rollback."),
+            ("Miroir fidèle GPIO4/5/6 :", "Rouge clignotant 5 s, Bleue+Verte OTA, Rouge+Bleue rollback."),
             ("Journal HUD intégré :", "flux d'événements MQTT en incrustation directe."),
         ],
         accent=SKY, bg=WHITE, border=HAIRLINE, badge_text="3D", body_pt=10.5, space_after=3.5
@@ -780,7 +781,7 @@ def build() -> None:
         ],
         accent=EMERALD, bg=EMERALD_TINT, border=EMERALD_BORDER, badge_text="RT", body_pt=10.5, space_after=3.5
     )
-    add_notes(s9, "Montrer la capture réelle où le Jumeau Numérique 3D WebGL reproduit à l'identique l'état Magenta (rollback) des LEDs physiques, grâce à la boucle MQTT TLS → FastAPI → Three.js.")
+    add_notes(s9, "Montrer la capture réelle où le Jumeau Numérique 3D WebGL reproduit à l'identique l'état Rouge + Bleue (rollback) des LEDs physiques, grâce à la boucle MQTT TLS → FastAPI → Three.js.")
 
     # =========================================================================
     # SLIDE 10 — RÉSULTATS DE VALIDATION & PERFORMANCES
@@ -834,7 +835,7 @@ def build() -> None:
             ["Binaire altéré (1 octet)", "Tampering", "SHA-256 + RSA-3072 PKCS#1 v1.5 + Secure Boot v2", "SECURITY_REJECT_SIGNATURE (Rouge 5 s)", "BLOQUÉ"],
             ["Écoute ou usurpation réseau", "Info Disclosure", "MQTT TLS 1.2+ (:8883) & HTTPS (:8443) + Root CA", "Chiffrement bout en bout vérifié", "PROTÉGÉ"],
             ["Coupure réseau à 45 % / Abort", "Denial of Service", "Écriture isolée slot B + arrêt OTA_ABORTED_NETWORK", "Partition active intacte (0 briquage)", "VALIDÉ"],
-            ["Firmware défaillant au boot", "Availability", "PENDING_VERIFY + rollback matériel + arrêt Canary", "OTA_ROLLBACK (Magenta) + HTTP 409", "VALIDÉ"],
+            ["Firmware défaillant au boot", "Availability", "PENDING_VERIFY + rollback matériel + arrêt Canary", "OTA_ROLLBACK (Rouge+Bleue) + 409", "VALIDÉ"],
             ["Rétrogradation (Downgrade)", "Elevation of Privilege", "Comparaison SemVer stricte (+ eFuses en prod)", "SECURITY_REJECT_DOWNGRADE (Rouge 5 s)", "BLOQUÉ"],
         ],
         [2.45, 1.85, 3.65, 3.03, 1.05], font_pt=10.5, mono_cols=(3, 4)
@@ -873,7 +874,7 @@ def build() -> None:
         s12, 0.65, 4.24, 12.03, 2.52,
         "Confidentialité au repos, contrôle d'accès & traçabilité",
         [
-            ("Chiffrement Flash AES-XTS :", "protège les identifiants Wi-Fi/MQTT stockés en NVS contre toute extraction physique de la puce SPI."),
+            ("Profils AES-XTS (préparés) :", "sdkconfig secure_dev/prod prêts pour chiffrer les secrets Wi-Fi/MQTT stockés en NVS contre toute extraction SPI."),
             ("API d'administration sécurisée :", "authentification obligatoire par clé X-API-Key pour publier un binaire ou orchestrer un rollout."),
             ("Journal d'audit horodaté :", "traçabilité complète de chaque signature, téléchargement, alerte de sécurité et rollback en base SQLite WAL."),
         ],
@@ -950,7 +951,7 @@ def build() -> None:
 
     conclusions = [
         ("Flotte ESP32-S3 bout en bout", "3 cartes gérées en temps réel : CI/CD GitHub → FastAPI/Mosquitto TLS → OTA HTTPS."),
-        ("Défense Zero-Trust vérifiée", "Signature RSA-3072 applicative + Secure Boot v2 & Flash Encryption AES-XTS."),
+        ("Défense Zero-Trust vérifiée", "Signature RSA-3072 + MQTT TLS/HTTPS actifs en démo ; profils Secure Boot & AES-XTS prêts."),
         ("Zéro briquage garanti", "Partitions A/B, arrêt d'urgence MQTT, rollback PENDING_VERIFY et blocage Canary."),
         ("Validation complète", "11/11 tests pytest, 6/6 scénarios d'attaque PASS et jumeau 3D synchronisé."),
     ]
@@ -969,10 +970,10 @@ def build() -> None:
     add_text(s14, 7.80, 1.68, 4.55, 0.28, "Synchronisation Dashboard 3D + 3× ESP32-S3 physiques", font_name=FONT_BODY, font_pt=10.5, color=SKY_BRIGHT)
 
     demo_steps = [
-        ("01", "Canary v1.33.0 → Flotte 100 %", "Transfert HTTPS (Cyan), boot (Bleu), validation (Vert) sur Canary puis Prod.", SKY_BRIGHT),
+        ("01", "Canary v1.33.0 → Flotte 100 %", "Transfert HTTPS (Bleue+Verte), boot (Bleue), validation (Verte) sur Canary puis Prod.", SKY_BRIGHT),
         ("02", "Arrêt d'urgence OTA par MQTT", "Interruption instantanée v1.35.0 sans altérer la partition active.", EMERALD_BRIGHT),
         ("03", "4 attaques Zero-Trust ciblées", "Non signé, 1 octet altéré, coupure 45 %, downgrade → alerte Rouge 5 s.", ROSE_BRIGHT),
-        ("04", "Firmware défaillant v1.34.0-faulty", "Échec PENDING_VERIFY → LED Magenta, rollback matériel et arrêt Canary.", AMBER_BRIGHT),
+        ("04", "Firmware défaillant v1.34.0-faulty", "Échec PENDING_VERIFY → LEDs Rouge + Bleue, rollback et arrêt Canary.", AMBER_BRIGHT),
     ]
     for i, (dnum, dtitle, ddesc, dacc) in enumerate(demo_steps):
         dy = 2.18 + i * 1.12
